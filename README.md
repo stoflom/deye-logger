@@ -18,7 +18,7 @@ For detailed design, architecture, data model, and API documentation, see:
 
 ## Snapshots
 
-![Deye logger chart view](screenshots/)
+![Deye logger charts view](Screenshots/)
 
 ## Project Structure
 
