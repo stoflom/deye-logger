@@ -16,6 +16,10 @@ For detailed design, architecture, data model, and API documentation, see:
 - Bulk historical import via `--fetch-since` (7-day chunking to respect API limits)
 - SQLite storage with indexed timestamps
 
+## Snapshots
+
+![Deye logger chart view](frontend/test/screenshots/view-chart.png)
+
 ## Project Structure
 
 ```
