@@ -18,7 +18,13 @@ For detailed design, architecture, data model, and API documentation, see:
 
 ## Snapshots
 
-![Deye logger charts view](Screenshots/)
+[Deye logger charts snapshots](Screenshots/):
+
+- [Snapshot 1](Screenshots/Screenshot%202026-11-04%20145533.png)
+- [Snapshot 2](Screenshots/Screenshot%202026-11-04%20145623.png)
+- [Snapshot 3](Screenshots/Screenshot%202026-11-04%20145656.png)
+- [Snapshot 4](Screenshots/Screenshot%202026-11-04%20145718.png)
+- [Snapshot 5](Screenshots/Screenshot%202026-11-04%20145801.png)
 
 ## Project Structure
 
