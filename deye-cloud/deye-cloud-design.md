@@ -637,10 +637,11 @@ verifies the fill-only completion semantics (§7.6, #104):
 
 | Test | Description | Expected |
 | --- | --- | --- |
-| 1 | Fill NULL fields from mocked history | a 40/45 row is completed; existing values unchanged; `complete='Y'`; `fetch_timestamp` updated |
+| 1 | Fill NULL fields from mocked history | a 40/45 row is completed; existing values unchanged; `complete='Y'`; `fetch_timestamp` updated; an existing `complete='Y'` row on the same day is never touched |
 | 2 | API data still missing a field | row stays `complete='N'`, existing values intact, row reported as remaining |
-| 3 | Idempotency | a second run reports 0 incomplete rows and performs no history fetch |
-| 4 | No incomplete rows | early exit, no history fetch |
+| 3 | History API returns no data | row left intact (`complete='N'`), existing values unchanged |
+| 4 | Idempotency | after repair, a second run reports 0 incomplete rows and performs no history fetch |
+| 5 | No incomplete rows | early exit, no history fetch |
 
 ## 13. Change Management
 
