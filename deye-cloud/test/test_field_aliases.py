@@ -5,8 +5,8 @@ Self-contained: sets dummy credentials, uses a temporary database, and never
 touches the network, the real .env, or the production database. Verifies the
 handling of Deye's 2026-10-25 rename TotalGeneratorProduction ->
 TotalProductionGenerator (§5.8): history and realtime parsing via aliases,
-the column_metadata alias rule (§9.3), and completeness when the field is
-captured under the new name.
+the column_metadata alias rule (§9.3), completeness when the field is
+captured under the new name, and request-batch name coverage (§4.2).
 
 Run with:
     python3 deye-cloud/test/test_field_aliases.py
@@ -33,6 +33,7 @@ exec(compile(src, SCRIPT, "exec"), ns)
 
 EXPECTED_FIELDS = ns["EXPECTED_FIELDS"]
 HISTORY_FIELD_MAP = ns["HISTORY_FIELD_MAP"]
+HISTORY_MEASURE_POINT_BATCHES = ns["HISTORY_MEASURE_POINT_BATCHES"]
 parse_device_data = ns["parse_device_data"]
 parse_history_response = ns["parse_history_response"]
 save_records = ns["save_records"]
@@ -168,6 +169,17 @@ def test_completeness_via_alias():
     check("record complete='Y' (45/45 fields)", complete == "Y", f"got {complete}")
 
 
+def test_history_batches_request_both_names():
+    print("--- Test 5: HISTORY_MEASURE_POINT_BATCHES requests both names ---")
+    flat = [p for batch in HISTORY_MEASURE_POINT_BATCHES for p in batch]
+    check("new name is requested", NEW_NAME in flat)
+    check("legacy name still requested (pre-rename history)", OLD_NAME in flat)
+    check("no measure point requested twice", len(flat) == len(set(flat)),
+          f"duplicates: {sorted(p for p in flat if flat.count(p) > 1)}")
+    check("every batch within the 5-point API limit",
+          all(len(b) <= 5 for b in HISTORY_MEASURE_POINT_BATCHES))
+
+
 def main():
     print("=" * 48)
     print("Deye Cloud — Measure-Point Rename / Alias Tests")
@@ -176,6 +188,7 @@ def main():
     test_realtime_alias_chain()
     test_metadata_alias_selection()
     test_completeness_via_alias()
+    test_history_batches_request_both_names()
     print()
     print("=" * 48)
     print(f"Results: {PASSED} passed, {FAILED} failed")

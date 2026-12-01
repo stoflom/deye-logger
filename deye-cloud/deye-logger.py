@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # ==================== CONFIGURATION ====================
-SCRIPT_VERSION = "3.1.0"
+SCRIPT_VERSION = "3.2.0"
 # Major.minor must agree with deye-cloud-design.md (design v3.1)
 # Fallback default: database in the same directory as the script
 # SCRIPT_DIR can be overridden via DEYE_SCRIPT_DIR env var (useful for testing)
@@ -244,9 +244,12 @@ HISTORY_MEASURE_POINT_BATCHES = [
      "RatedPower"],             # -> rated_power
     ["GeneratorFrequency",      # -> generator_frequency
      "GenVoltage",              # -> generator_voltage
-     "TotalGeneratorProduction",# -> total_generator_production
+     "TotalProductionGenerator",# -> total_generator_production (renamed 2026-10-25, #105)
      "ACVoltageRUA",            # -> ac_voltage
      "ACCurrentRUA"],           # -> ac_current
+    # Legacy pre-rename name in its own batch: silently omitted by the API for
+    # post-rename dates, but may still return pre-rename history (#105).
+    ["TotalGeneratorProduction"],# -> total_generator_production
 ]
 
 # History API measure point name -> DB column mapping
