@@ -13,6 +13,7 @@ For detailed design, architecture, data model, and API documentation, see:
 - Realtime telemetry polling (45 fields: PV strings 1–3, battery, grid, load, consumption, temperatures, generator)
 - Automatic gap detection — backfills data breaks from the history API (configurable via `GAP_THRESHOLD_MINUTES`)
 - Spurious data detection & cleanup — removes corrupted API records (zero-reset or incomplete responses)
+- Incomplete data completion — `--complete-incomplete` re-fetches days with `complete='N'` records and fills their NULL fields (fill-only merge)
 - Bulk historical import via `--fetch-since` (7-day chunking to respect API limits)
 - SQLite storage with indexed timestamps
 
@@ -142,6 +143,19 @@ python deye-logger.py --delete-spurious # remove them
 ```
 
 Short flags `-fs` and `-ds` also available.
+
+### Completing incomplete data
+
+```bash
+python deye-logger.py --complete-incomplete   # short flag: -ci
+```
+
+Records the API returned with fewer than 45 fields are stored as `complete='N'` with
+NULL columns (e.g. one failed history-API batch call leaves a whole day with 5 missing
+fields). The gap scanner never revisits such days because the timestamps exist — this
+pass re-fetches the affected days and fills the NULL fields **without overwriting
+existing values**. Rows the API cannot complete are left in place for the spurious-data
+workflow above.
 
 ## Browser Viewer
 
