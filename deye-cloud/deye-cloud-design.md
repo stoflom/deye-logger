@@ -1,6 +1,6 @@
 # Deye Cloud — Design Document
 
-**Version:** 3.0
+**Version:** 3.1
 
 ---
 
@@ -199,14 +199,30 @@ best-effort (see §6.4), non-numeric fields are persisted in `telemetry_text`
 (§6.4), and the script must never assume that all values are numeric or that
 the field list matches a known map.
 
+### 5.8 Measure Point Rename — `TotalGeneratorProduction` → `TotalProductionGenerator`
+
+As of **2026-10-25 00:01**, DeyeCloud no longer returns `TotalGeneratorProduction` —
+the measure point was renamed to `TotalProductionGenerator` (same value shape:
+a constant lifetime generator-production counter). Unknown or removed measure
+points are **silently omitted** from responses — no error code — so a renamed
+field looks like missing data and every record after the rename is stored with
+`complete='N'` (#105). Both names are mapped to `total_generator_production`
+(§6.1); history backfill under the new name repairs the affected rows via
+`--complete-incomplete` (§7.6).
+
 ## 6. Data Model
 
 ### 6.1 Field Mapping
 
 The script maps DeyeCloud API keys to database columns using two dictionaries:
 
-- **`FIELD_MAP`**: DB column → list of possible API key names (fallback chain, used for realtime data).
+- **`FIELD_MAP`**: DB column → list of possible API key names (fallback chain, used for realtime data; the first name returned by the API wins).
 - **`HISTORY_FIELD_MAP`**: API key → DB column (direct mapping, used for history data).
+
+A DB column may be reachable via **several API field codes** (aliases) when
+Deye renames a measure point (§5.8): `FIELD_MAP` keeps the old name first, and
+`HISTORY_FIELD_MAP` maps every alias to the same column. `column_metadata`
+stores the alias the API **currently returns** (§9.3).
 
 A record is marked `complete='Y'` when all 45 `EXPECTED_FIELDS` are present, otherwise `complete='N'`.
 
@@ -548,6 +564,12 @@ an update, known columns are upserted (INSERT OR REPLACE) so previously-known
 columns are preserved even if the API returns fewer fields, and new/unknown API
 field codes are surfaced for review (see §7.2 step 3).
 
+**Alias rule** (§5.8, #105): when several API codes map to the same DB column
+(a rename), `column_metadata` stores the code the API **currently returns** —
+when several aliases are returned, the latest one in map order (the most recent
+naming) wins; if none of the aliases are returned, the first one in map order
+(the original name) is kept.
+
 ### 9.4 Field Mapping
 
 The script uses `FIELD_MAP` (DB column → API key names) and `HISTORY_FIELD_MAP` (API key → DB column) to map DeyeCloud API field codes to internal database column names. These mappings are used for:
@@ -643,6 +665,24 @@ verifies the fill-only completion semantics (§7.6, #104):
 | 4 | Idempotency | after repair, a second run reports 0 incomplete rows and performs no history fetch |
 | 5 | No incomplete rows | early exit, no history fetch |
 
+### 12.5 Measure-Point Rename / Alias Tests
+
+Tests are located in `deye-cloud/test/test_field_aliases.py`. Run with:
+
+```bash
+python3 deye-cloud/test/test_field_aliases.py
+```
+
+Self-contained (dummy credentials, temp database, no network). Verifies the
+rename handling of §5.8/§6.1/§9.3 (#105):
+
+| Test | Description | Expected |
+| --- | --- | --- |
+| 1 | `parse_history_response()` alias mapping | both `TotalGeneratorProduction` and `TotalProductionGenerator` map to `total_generator_production` |
+| 2 | `parse_device_data()` alias chain | the old name wins when both are returned; the new name is used when only it is returned |
+| 3 | `populate_column_metadata()` alias selection | stored `api_field_code` is the alias the API currently returns; first-in-map fallback when none are returned |
+| 4 | `save_records()` completeness via alias | a 45-field record captured through the new name is stored `complete='Y'` |
+
 ## 13. Change Management
 
 This section tracks changes to the design document itself. Every modification to this document must be recorded below.
@@ -659,3 +699,4 @@ This section tracks changes to the design document itself. Every modification to
 | 2.2 | 2026-09-17 | §2, §5.7, §6.3, §6.4, §7.1, §7.2, §10, §12 | `telemetry_raw` → `telemetry_text` (#93): only **non-numeric** values are stored (numeric data is no longer duplicated from `inverter_telemetry`); one row per `api_key`, updated only when the value changes; one-time `telemetry_text` migration drops the old `telemetry_raw` data |
 | 2.1 | 2026-09-17 | §1 | Overview now lists all command-line arguments accepted by `deye-logger.py` (full reference remains §8) |
 | 3.0 | 2026-12-01 | §1, §7.6, §8, §12.4 | New feature: incomplete data completion — new `-ci/--complete-incomplete` pass re-fetches days containing `complete='N'` records and fills their NULL fields via fill-only merge (`COALESCE`, existing values never overwritten), recomputing `complete` and `fetch_timestamp`; idempotent, no `gap_attempts` interaction; leftover rows remain eligible for §7.5 deletion (#104) |
+| 3.1 | 2026-12-01 | §5.8, §6.1, §9.3, §12.5 | Deye rename `TotalGeneratorProduction` → `TotalProductionGenerator` (effective 2026-10-25, silently omitted from responses) — document the rename quirk; both names map to `total_generator_production` (realtime alias chain, history dual mapping); `column_metadata` stores the alias the API currently returns (#105) |
