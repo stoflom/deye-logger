@@ -77,9 +77,12 @@ brew install deno              # macOS
 # Debian/Ubuntu:
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
-# Fedora/RHEL/Rocky/Alma:  sudo dnf install -y nodejs
-# macOS:  brew install node
-# Windows: winget install OpenJS.NodeJS.LTS
+# Fedora/RHEL/Rocky/Alma:
+sudo dnf install -y nodejs
+# macOS:
+brew install node
+# Windows:
+winget install OpenJS.NodeJS.LTS
 ```
 
 **Project dependencies (viewer only):**
@@ -210,11 +213,10 @@ cd ~/Workspace/deye-logger && git pull
 pm2 restart deye-logger     # start.sh re-bundles the frontend on each start
 ```
 
-> **Keep `watch: false` in `ecosystem.config.cjs`.** `start.sh` rebuilds
+> **Keep `watch: false` in `ecosystem.config.cjs`.** because `start.sh` rebuilds
 > `frontend/public/app.js` on every start; with pm2 watch enabled, that file
 > change triggers a restart, which rebuilds again — an infinite restart loop
-> that takes the server down for a few seconds every minute. (This exact loop
-> bit the trees project.)
+> that takes the server down for a few seconds every minute.
 
 ### Viewer Features
 
