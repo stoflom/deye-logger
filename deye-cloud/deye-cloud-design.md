@@ -1,6 +1,6 @@
 # Deye Cloud — Design Document
 
-**Version:** 3.1
+**Version:** 3.2
 
 ---
 
@@ -134,7 +134,8 @@ Database path resolution priority (highest first):
 
 ### 4.2 Measure Point Batching
 
-45 fields are split into 9 batches of 5 (API limit):
+45 fields are split into 9 batches of 5 (API limit), plus one single-field
+legacy-name batch (§5.8, #105):
 
 | Batch | Fields |
 | --- | --- |
@@ -146,7 +147,8 @@ Database path resolution priority (highest first):
 | 6 | `TotalDischargeEnergy`, `DailyChargingEnergy`, `DailyDischargingEnergy`, `CumulativeGridFeedIn`, `CumulativeEnergyPurchased` |
 | 7 | `DailyGridFeedIn`, `DailyEnergyPurchased`, `LoadVoltageL1L2`, `GridCurrentL1L2`, `ExternalCTPowerL1L2` |
 | 8 | `BatteryRatedCapacity`, `Temperature- Battery`, `DC Temperature`, `AC Temperature`, `RatedPower` |
-| 9 | `GeneratorFrequency`, `GenVoltage`, `TotalGeneratorProduction`, `ACVoltageRUA`, `ACCurrentRUA` |
+| 9 | `GeneratorFrequency`, `GenVoltage`, `TotalProductionGenerator`, `ACVoltageRUA`, `ACCurrentRUA` |
+| 10 (legacy) | `TotalGeneratorProduction` (pre-rename name — kept so pre-rename history can still be backfilled under the old key; silently omitted for post-rename dates) |
 
 ## 5. API Quirks & Workarounds
 
@@ -207,8 +209,11 @@ a constant lifetime generator-production counter). Unknown or removed measure
 points are **silently omitted** from responses — no error code — so a renamed
 field looks like missing data and every record after the rename is stored with
 `complete='N'` (#105). Both names are mapped to `total_generator_production`
-(§6.1); history backfill under the new name repairs the affected rows via
-`--complete-incomplete` (§7.6).
+(§6.1). The history **request** batches send the new name (batch 9, §4.2) and
+the legacy name in its own batch 10, so both post-rename and pre-rename days
+return the field; `--complete-incomplete` (§7.6) repairs the affected rows.
+(Design 3.1 documented the dual mapping but the request batch still sent only
+the old name, so `-ci` could not repair anything — fixed in 3.2.)
 
 ## 6. Data Model
 
@@ -682,6 +687,7 @@ rename handling of §5.8/§6.1/§9.3 (#105):
 | 2 | `parse_device_data()` alias chain | the old name wins when both are returned; the new name is used when only it is returned |
 | 3 | `populate_column_metadata()` alias selection | stored `api_field_code` is the alias the API currently returns; first-in-map fallback when none are returned |
 | 4 | `save_records()` completeness via alias | a 45-field record captured through the new name is stored `complete='Y'` |
+| 5 | `HISTORY_MEASURE_POINT_BATCHES` name coverage | both `TotalGeneratorProduction` and `TotalProductionGenerator` are requested, no duplicates, and every batch stays within the 5-point API limit (§4.2) |
 
 ## 13. Change Management
 
@@ -700,3 +706,4 @@ This section tracks changes to the design document itself. Every modification to
 | 2.1 | 2026-09-17 | §1 | Overview now lists all command-line arguments accepted by `deye-logger.py` (full reference remains §8) |
 | 3.0 | 2026-12-01 | §1, §7.6, §8, §12.4 | New feature: incomplete data completion — new `-ci/--complete-incomplete` pass re-fetches days containing `complete='N'` records and fills their NULL fields via fill-only merge (`COALESCE`, existing values never overwritten), recomputing `complete` and `fetch_timestamp`; idempotent, no `gap_attempts` interaction; leftover rows remain eligible for §7.5 deletion (#104) |
 | 3.1 | 2026-12-01 | §5.8, §6.1, §9.3, §12.5 | Deye rename `TotalGeneratorProduction` → `TotalProductionGenerator` (effective 2026-10-25, silently omitted from responses) — document the rename quirk; both names map to `total_generator_production` (realtime alias chain, history dual mapping); `column_metadata` stores the alias the API currently returns (#105) |
+| 3.2 | 2026-12-01 | §4.2, §5.8, §12.5 | Fix: history request batches now send the new name `TotalProductionGenerator` (batch 9) and keep the legacy name in its own batch 10 for pre-rename backfill — the 3.1 request batch still sent only the old name, which the API silently omits, leaving all records since 2026-10-25 stuck at `complete='N'` (#105) |
