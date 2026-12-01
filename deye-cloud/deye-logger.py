@@ -15,7 +15,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # ==================== CONFIGURATION ====================
-SCRIPT_VERSION = "3.2.0"
+SCRIPT_VERSION = "3.3.0"
 # Major.minor must agree with deye-cloud-design.md (design v3.1)
 # Fallback default: database in the same directory as the script
 # SCRIPT_DIR can be overridden via DEYE_SCRIPT_DIR env var (useful for testing)
@@ -198,58 +198,26 @@ EXPECTED_FIELDS = [
 # If these are all missing or zero, the API response is likely spurious.
 KEY_FIELDS = ["total_energy", "daily_energy", "grid_power", "total_dc_power", "total_consumption_power"]
 
-# Measure point names used in the history API (granularity=1 intraday)
-# Retrieved from /v1.0/device/measurePoints endpoint
-# API limit: max 5 measure points per call
-HISTORY_MEASURE_POINT_BATCHES = [
-    ["DailyActiveProduction",   # -> daily_energy
-     "TotalActiveProduction",   # -> total_energy
-     "InverterOutputPowerL1L2", # -> current_power
-     "SOC",                     # -> battery_soc
-     "BatteryVoltage"],         # -> battery_voltage
-    ["BatteryCurrent",          # -> battery_current
-     "TotalGridPower",          # -> grid_power
-     "GridVoltageL1L2",         # -> grid_voltage
-     "GridFrequency",           # -> grid_frequency
-     "DCPowerPV2"],             # -> pv2_power
-    ["DCVoltagePV1",            # -> pv1_voltage
-     "DCCurrentPV1",            # -> pv1_current
-     "DCPowerPV1",              # -> pv1_power
-     "DCVoltagePV2",            # -> pv2_voltage
-     "DCCurrentPV2"],           # -> pv2_current
-    ["UPSLoadPower",            # -> load_power
-     "DCVoltagePV3",            # -> pv3_voltage
-     "DCCurrentPV3",            # -> pv3_current
-     "DCPowerPV3",              # -> pv3_power
-     "TotalDCInputPower"],      # -> total_dc_power
-    ["TotalConsumptionPower",   # -> total_consumption_power
-     "CumulativeConsumption",   # -> cumulative_consumption
-     "DailyConsumption",        # -> daily_consumption
-     "BatteryPower",            # -> battery_power
-     "TotalChargeEnergy"],      # -> total_charge_energy
-    ["TotalDischargeEnergy",    # -> total_discharge_energy
-     "DailyChargingEnergy",     # -> daily_charging_energy
-     "DailyDischargingEnergy",  # -> daily_discharging_energy
-     "CumulativeGridFeedIn",    # -> cumulative_grid_feed_in
-     "CumulativeEnergyPurchased"], # -> cumulative_energy_purchased
-    ["DailyGridFeedIn",         # -> daily_grid_feed_in
-     "DailyEnergyPurchased",    # -> daily_energy_purchased
-     "LoadVoltageL1L2",         # -> load_voltage
-     "GridCurrentL1L2",         # -> grid_current
-     "ExternalCTPowerL1L2"],    # -> external_ct_power
-    ["BatteryRatedCapacity",    # -> battery_rated_capacity
-     "Temperature- Battery",    # -> battery_temp
-     "DC Temperature",          # -> dc_temp
-     "AC Temperature",          # -> ac_temp
-     "RatedPower"],             # -> rated_power
-    ["GeneratorFrequency",      # -> generator_frequency
-     "GenVoltage",              # -> generator_voltage
-     "TotalProductionGenerator",# -> total_generator_production (renamed 2026-10-25, #105)
-     "ACVoltageRUA",            # -> ac_voltage
-     "ACCurrentRUA"],           # -> ac_current
-    # Legacy pre-rename name in its own batch: silently omitted by the API for
-    # post-rename dates, but may still return pre-rename history (#105).
-    ["TotalGeneratorProduction"],# -> total_generator_production
+# History request batches, defined as groups of DB columns (API limit: max 5
+# measure points per call). The API name actually requested for each column is
+# resolved at fetch time by build_history_batches() — the alias stored in
+# column_metadata (the one the API currently returns, refreshed by -m/-u),
+# falling back to the newest alias in HISTORY_FIELD_MAP for the column
+# (design §4.2, #105).
+HISTORY_COLUMN_BATCHES = [
+    ["daily_energy", "total_energy", "current_power", "battery_soc", "battery_voltage"],
+    ["battery_current", "grid_power", "grid_voltage", "grid_frequency", "pv2_power"],
+    ["pv1_voltage", "pv1_current", "pv1_power", "pv2_voltage", "pv2_current"],
+    ["load_power", "pv3_voltage", "pv3_current", "pv3_power", "total_dc_power"],
+    ["total_consumption_power", "cumulative_consumption", "daily_consumption",
+     "battery_power", "total_charge_energy"],
+    ["total_discharge_energy", "daily_charging_energy", "daily_discharging_energy",
+     "cumulative_grid_feed_in", "cumulative_energy_purchased"],
+    ["daily_grid_feed_in", "daily_energy_purchased", "load_voltage",
+     "grid_current", "external_ct_power"],
+    ["battery_rated_capacity", "battery_temp", "dc_temp", "ac_temp", "rated_power"],
+    ["generator_frequency", "generator_voltage", "total_generator_production",
+     "ac_voltage", "ac_current"],
 ]
 
 # History API measure point name -> DB column mapping
@@ -301,6 +269,49 @@ HISTORY_FIELD_MAP = {
     "ACCurrentRUA": "ac_current",
     "RatedPower": "rated_power",
 }
+
+
+def _latest_alias(db_column):
+    """Newest alias for db_column in HISTORY_FIELD_MAP.
+
+    Map insertion order is oldest -> newest naming, so the last key mapping
+    to the column is the name the API most likely returns today.
+    """
+    names = [k for k, v in HISTORY_FIELD_MAP.items() if v == db_column]
+    return names[-1] if names else None
+
+
+def build_history_batches():
+    """Builds the API measure-point name batches for history requests.
+
+    Per column, the stored column_metadata.api_field_code is used when
+    available (set by -m/-u, design §9.3 — the alias the API currently
+    returns), falling back to _latest_alias(). After a Deye rename (§5.8)
+    the request therefore follows the alias map + one -m run; the batching
+    itself never needs editing (§4.2).
+    """
+    name_by_column = {}
+    conn = sqlite3.connect(DB_NAME)
+    try:
+        cursor = conn.execute(
+            "SELECT column_name, api_field_code FROM column_metadata "
+            "WHERE api_field_code IS NOT NULL")
+        for col, code in cursor:
+            name_by_column[col] = code
+    except sqlite3.Error as e:
+        print(f"  ERROR [build_history_batches -> column_metadata]: {type(e).__name__}: {e}")
+    finally:
+        conn.close()
+
+    batches = []
+    for cols in HISTORY_COLUMN_BATCHES:
+        batch = []
+        for col in cols:
+            name = name_by_column.get(col) or _latest_alias(col)
+            if name and name not in batch:
+                batch.append(name)
+        batches.append(batch)
+    return batches
 
 
 def _derive_unit(api_field_code: str, db_column: str) -> str:
@@ -459,6 +470,13 @@ def populate_column_metadata(token: str, measure_points: list = None) -> bool:
 
     # Convert flat list to a set for fast lookup
     available_api_fields = set(measure_points)
+
+    # Report catalog entries that map to no known column (design §9.3, 3.3) —
+    # makes a Deye rename discoverable (a freshly renamed point lands here).
+    unmapped = sorted(available_api_fields - set(HISTORY_FIELD_MAP))
+    if unmapped:
+        print(f"  \u2139\ufe0f  {len(unmapped)} catalog entrie(s) not mapped to any column: "
+              f"{', '.join(unmapped)}")
 
     # Alias handling (#105, design §5.8/§9.3): when several API codes map to
     # the same column (a Deye rename), only the code the API currently returns
@@ -885,6 +903,33 @@ def fetch_latest_data(token):
         print(f"ERROR [fetch_latest_data /v1.0/device/latest device={INVERTER_SN}]: {type(e).__name__}: {e}")
         return None
 
+# History batch errors already reported in this process (one-shot, §5.9)
+_REPORTED_BATCH_ERRORS = set()
+
+
+def _report_history_batch_error(batch, res_data):
+    """Reports a rejected/failed history measure-point batch (design §5.9).
+
+    A `2104007 'measure point invalid'` response means Deye renamed or
+    removed one of the requested points; print a one-shot actionable hint
+    instead of repeating the error for every day of the fetch. Other codes
+    keep the generic per-batch error.
+    """
+    code = str(res_data.get("code"))
+    msg = res_data.get("msg", "")
+    key = (code, tuple(batch))
+    if key in _REPORTED_BATCH_ERRORS:
+        return
+    _REPORTED_BATCH_ERRORS.add(key)
+    if code == "2104007":
+        print(f"  \u26a0\ufe0f  History API rejected measure point(s) {list(batch)}: "
+              f"code {code} '{msg}' — Deye may have renamed a measure point. "
+              f"Add the new name to HISTORY_FIELD_MAP, run -m to refresh the "
+              f"column metadata, then re-run -ci to repair.")
+    else:
+        print(f"  API error for batch {list(batch)}: code {code} '{msg}'")
+
+
 def fetch_historical_range(token, start_date, end_date):
     """Queries Deye's history endpoint for intraday data in a date range.
 
@@ -897,11 +942,12 @@ def fetch_historical_range(token, start_date, end_date):
     url = f"{BASE_URL}/v1.0/device/history"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
     all_entries = {}  # timestamp -> merged entry dict
+    batches = build_history_batches()
 
     current = start_date
     while current <= end_date:
         day_end = current + timedelta(days=1)
-        for batch in HISTORY_MEASURE_POINT_BATCHES:
+        for batch in batches:
             payload = {
                 "deviceSn": INVERTER_SN,
                 "granularity": 1,
@@ -914,7 +960,7 @@ def fetch_historical_range(token, start_date, end_date):
                 response.raise_for_status()
                 res_data = response.json()
                 if res_data.get("code") != "1000000":
-                    print(f"  API error for batch {batch} on {current}: {res_data.get('msg')}")
+                    _report_history_batch_error(batch, res_data)
                     continue
                 for entry in res_data.get("dataList", []):
                     ts = entry.get("time")

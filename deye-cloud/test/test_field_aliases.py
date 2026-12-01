@@ -6,7 +6,9 @@ touches the network, the real .env, or the production database. Verifies the
 handling of Deye's 2026-10-25 rename TotalGeneratorProduction ->
 TotalProductionGenerator (§5.8): history and realtime parsing via aliases,
 the column_metadata alias rule (§9.3), completeness when the field is
-captured under the new name, and request-batch name coverage (§4.2).
+captured under the new name, metadata-driven request-batch construction
+(§4.2), the 2104007 invalid-point hint (§5.9), and the unmapped-catalog
+report (§9.3).
 
 Run with:
     python3 deye-cloud/test/test_field_aliases.py
@@ -33,7 +35,8 @@ exec(compile(src, SCRIPT, "exec"), ns)
 
 EXPECTED_FIELDS = ns["EXPECTED_FIELDS"]
 HISTORY_FIELD_MAP = ns["HISTORY_FIELD_MAP"]
-HISTORY_MEASURE_POINT_BATCHES = ns["HISTORY_MEASURE_POINT_BATCHES"]
+build_history_batches = ns["build_history_batches"]
+_report_history_batch_error = ns["_report_history_batch_error"]
 parse_device_data = ns["parse_device_data"]
 parse_history_response = ns["parse_history_response"]
 save_records = ns["save_records"]
@@ -169,15 +172,82 @@ def test_completeness_via_alias():
     check("record complete='Y' (45/45 fields)", complete == "Y", f"got {complete}")
 
 
-def test_history_batches_request_both_names():
-    print("--- Test 5: HISTORY_MEASURE_POINT_BATCHES requests both names ---")
-    flat = [p for batch in HISTORY_MEASURE_POINT_BATCHES for p in batch]
-    check("new name is requested", NEW_NAME in flat)
-    check("legacy name still requested (pre-rename history)", OLD_NAME in flat)
-    check("no measure point requested twice", len(flat) == len(set(flat)),
-          f"duplicates: {sorted(p for p in flat if flat.count(p) > 1)}")
-    check("every batch within the 5-point API limit",
-          all(len(b) <= 5 for b in HISTORY_MEASURE_POINT_BATCHES))
+def test_history_batch_construction():
+    print("--- Test 5: build_history_batches() name resolution ---")
+    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+    tmp.close()
+    db_path = tmp.name
+    ns["DB_NAME"] = db_path
+    init_database()  # no column_metadata rows yet
+
+    batches = build_history_batches()
+    flat = [p for b in batches for p in b]
+    check("9 batches of 5 columns resolved", len(batches) == 9
+          and all(len(b) == 5 for b in batches))
+    check("generator column requested under newest alias",
+          NEW_NAME in flat and OLD_NAME not in flat, f"got {flat}")
+    check("no measure point requested twice", len(flat) == len(set(flat)))
+
+    # A stored column_metadata.api_field_code must win over the fallback.
+    conn = sqlite3.connect(db_path)
+    conn.execute("INSERT OR REPLACE INTO column_metadata "
+                 "(column_name, api_field_code) VALUES (?, ?)",
+                 (COLUMN, "TotalSomethingElse"))
+    conn.commit()
+    conn.close()
+
+    flat = [p for b in build_history_batches() for p in b]
+    check("stored api_field_code wins over alias fallback",
+          "TotalSomethingElse" in flat and NEW_NAME not in flat, f"got {flat}")
+    os.unlink(db_path)
+
+
+def test_invalid_measure_point_hint():
+    print("--- Test 6: one-shot actionable hint for code 2104007 ---")
+    import contextlib
+    import io
+    ns["_REPORTED_BATCH_ERRORS"].clear()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        _report_history_batch_error(["RenamedPoint"],
+                                    {"code": "2104007", "msg": "measure point invalid"})
+        _report_history_batch_error(["RenamedPoint"],  # repeat: deduped
+                                    {"code": "2104007", "msg": "measure point invalid"})
+        _report_history_batch_error(["OtherPoint"],
+                                    {"code": "9999999", "msg": "boom"})
+    out = buf.getvalue()
+    ns["_REPORTED_BATCH_ERRORS"].clear()
+
+    check("2104007 prints the actionable hint",
+          "measure point invalid" in out and "-m" in out and "-ci" in out,
+          f"got {out!r}")
+    check("repeat rejection reported once only",
+          out.count("measure point invalid") == 1, f"got {out!r}")
+    check("other codes keep the generic error",
+          "boom" in out and "API error for batch" in out, f"got {out!r}")
+
+
+def test_unmapped_catalog_report():
+    print("--- Test 7: unmapped catalog entries reported by -m ---")
+    import contextlib
+    import io
+    tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+    tmp.close()
+    db_path = tmp.name
+    ns["DB_NAME"] = db_path
+    init_database()
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        populate_column_metadata("fake-token",
+                                 ["SOC", "BatteryVoltage", "BrandNewPoint"])
+    out = buf.getvalue()
+    os.unlink(db_path)
+
+    line = next((l for l in out.splitlines() if "not mapped to any column" in l), "")
+    check("unmapped entry is reported", "BrandNewPoint" in line, f"got {line!r}")
+    check("known entries are not reported as unmapped",
+          "SOC" not in line and "BatteryVoltage" not in line, f"got {line!r}")
 
 
 def main():
@@ -188,7 +258,9 @@ def main():
     test_realtime_alias_chain()
     test_metadata_alias_selection()
     test_completeness_via_alias()
-    test_history_batches_request_both_names()
+    test_history_batch_construction()
+    test_invalid_measure_point_hint()
+    test_unmapped_catalog_report()
     print()
     print("=" * 48)
     print(f"Results: {PASSED} passed, {FAILED} failed")
