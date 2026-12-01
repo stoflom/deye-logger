@@ -160,6 +160,19 @@ pass re-fetches the affected days and fills the NULL fields **without overwritin
 existing values**. Rows the API cannot complete are left in place for the spurious-data
 workflow above.
 
+### Metadata check / update
+
+```bash
+python deye-logger.py -m   # check only: report differences, no writes, no data fetch
+python deye-logger.py -u   # same check, then apply updates to column_metadata
+```
+
+`-m`/`-u` are metadata-only: they fetch the measure-points catalog, compare it
+against `column_metadata`, report new/unknown columns and version identifiers
+(from `telemetry_text`), and do **not** fetch measurements or scan/backfill
+gaps. `-m` writes nothing and prompts to run `-u` when differences exist; `-u`
+upserts `column_metadata`.
+
 ## Browser Viewer
 
 A lightweight web viewer ([Chart.js](https://www.chartjs.org/) + [AG Grid](https://www.aggrid.com)) for browsing the SQLite database via a [Deno](https://deno.com/) + [Express](https://expressjs.com/) server using Node's native `node:sqlite` module.

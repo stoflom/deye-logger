@@ -1,27 +1,28 @@
 # Deye Cloud — Design Document
 
-**Version:** 3.3
+**Version:** 3.4
 
 ---
 
 ## 1. Overview
 
-The Deye Cloud logger is a Python script (`deye-logger.py`) that fetches telemetry data from the [DeyeCloud API](https://deyecloud.com) and stores it in a local SQLite database. It supports four operational modes:
+The Deye Cloud logger is a Python script (`deye-logger.py`) that fetches telemetry data from the [DeyeCloud API](https://deyecloud.com) and stores it in a local SQLite database. It supports five operational modes:
 
 1. **Normal operation** — fetch latest telemetry and auto-backfill time gaps.
 2. **Historical bulk import** — `--fetch-since` for initial data loads.
-3. **Spurious data management** — `--find-spurious` / `--delete-spurious` to detect and remove corrupted records.
-4. **Incomplete data completion** — `--complete-incomplete` repairs `complete='N'` records by re-fetching the affected days and filling their NULL fields (fill-only merge).
+3. **Metadata maintenance** — `-m` (check only) / `-u` (check + update) compare the measure-points catalog against `column_metadata`, report differences, new/unknown columns and versions; neither fetches measurements or scans/backfills gaps.
+4. **Spurious data management** — `--find-spurious` / `--delete-spurious` to detect and remove corrupted records.
+5. **Incomplete data completion** — `--complete-incomplete` repairs `complete='N'` records by re-fetching the affected days and filling their NULL fields (fill-only merge).
 
 Command-line arguments:
 
 - `--fetch-since <date>` — bulk import from date
 - `-g, --gap <minutes>` — min gap to trigger backfill (default `3`)
-- `-u, --update` — maintenance pass: refresh data **and** update column metadata, detect new columns, report versions
+- `-m, --meta` — metadata check only: compare catalog vs `column_metadata`, report differences/new columns/versions; no writes, no data fetch
+- `-u, --update` — metadata update: same check as `-m`, then write result to `column_metadata`; no data fetch
 - `-ci, --complete-incomplete` — re-fetch days with incomplete records and fill their NULL fields (fill-only merge)
 - `-fs, --find-spurious` — detect spurious records
 - `-ds, --delete-spurious` — delete spurious records
-- `-m, --meta` — update column metadata only
 - `--force` — override lock file
 - `-db <path>` — path to SQLite database
 
@@ -58,32 +59,23 @@ The script authenticates with each run using email + SHA-256 hashed password. Th
 ### 2.2 Data Flow
 
 ```
-┌──────────────┐
-│ get_access_token()
-└──────┬───────┘
-       │
-  ┌──────────┐
-  │ Refresh  │  ──→  -u/--update  ──→  --fetch-since  ──→  --find-spurious
-  │ (default)│
-  └────┬─────┘
-       │
-  ┌────┴────────────────────┐
-  │ fetch_latest_data()      │
-  │ parse_device_data()      │
-  │ save_records()           │
-  │   → inverter_telemetry   │
-  │   + telemetry_text       │
-  └────────────┬─────────────┘
-               │
-  ┌────────────┴────────────────────┐
-  │ scan_and_fix_time_gaps()        │
-  │   - detect gaps > threshold     │
-  │   - group by day                │
-  │   - fetch_historical_range()    │
-  │   - parse_history_response()    │
-  │   - save_records()              │
-  │   - record_gap_attempt()        │
-  └─────────────────────────────────┘
+┌──────────────────────┐
+│  get_access_token()  │
+└──────────┬───────────┘
+           │
+     ┌─────┴───────────────────────────────────────────────────┐
+     │ mode select                                             │
+     ├─ -m/-u (metadata only) ──→ fetch measurePoints          │
+     │                             compare vs column_metadata  │
+     │                             report diffs/new cols/vers │
+     │                             -u only: upsert metadata    │
+     │                             (no latest/history/gaps)   │
+     ├─ --fetch-since ──→ bulk import history (7-day chunks)   │
+     ├─ -fs/-ds ──→ spurious detect/delete                     │
+     ├─ -ci ──→ complete incomplete records                    │
+     └─ default (refresh) ──→ fetch_latest_data()              │
+                               save_records()                  │
+                               scan_and_fix_time_gaps()        │
 ```
 
 ## 3. Configuration
@@ -429,36 +421,46 @@ python deye-logger.py [-g MINUTES] [-db PATH] [--force]
 6. Mark each gap as attempted (even if no data returned).
 
 **The refresh cycle does not** call `/v1.0/device/measurePoints`, refresh
-`column_metadata`, or detect new columns / version changes — that work is
-deferred to the update pass (§7.2) to keep refresh fast.
+`column_metadata`, or detect new columns / version changes — that work belongs
+to the metadata maintenance pass (§7.2) to keep refresh fast.
 
-### 7.2 Update Maintenance Pass (`-u` / `--update`)
+### 7.2 Metadata Maintenance Pass (`-m` / `--meta`, `-u` / `--update`)
 
-A heavier, less-frequent maintenance pass that does everything the refresh
-cycle does **plus** synchronization with the DeyeCloud API's current schema and
-version. Run manually or on a schedule (e.g. weekly), or when the API is known
-to have changed.
+`-m` and `-u` are the **same metadata pass**: fetch the measure-points catalog,
+compare it against `column_metadata`, report differences (new entries, entries
+no longer in the catalog, renamed/alias changes, unmapped entries per §9.3),
+report new/unknown columns and version identifiers. The only difference is that
+`-u` writes the result to the database; `-m` performs no writes.
+
+**Neither `-m` nor `-u` fetches measurements or scans/backfills gaps** — data
+ingestion is the default refresh's job alone (§7.1). Both still acquire the
+lock and obtain an access token.
 
 ```bash
-python deye-logger.py -u        # or --update
+python deye-logger.py -m        # check only
+python deye-logger.py -u        # check + update
 ```
 
-The update pass performs, in order:
+| Flag | Data (latest/gaps) | measurePoints fetch | column_metadata | New-column detection | Version report |
+| --- | --- | --- | --- | --- | --- |
+| default | ✅ | ❌ | ❌ | ❌ | ❌ |
+| `-m` | ❌ | ✅ | **check only** (no writes) | ✅ | ✅ |
+| `-u` | ❌ | ✅ | **update** (§9.3 alias rule) | ✅ | ✅ |
 
-1. **Data refresh** — the normal latest + gap-backfill refresh (§7.1).
-2. **Column metadata refresh** — fetch `/v1.0/device/measurePoints` and
-   upsert the `column_metadata` table (see §9).
-3. **New-column detection** — compare the returned field codes against the known
-   field map (`HISTORY_FIELD_MAP`). Any field code not mapped to a known DB
-   column is logged as a new/unknown field. No data is lost: every such field is
-   already captured in `telemetry_text` on each refresh when its value is
-   non-numeric and changed (§6.4); the update pass merely surfaces them so they
-   can be promoted to a known column if desired.
-4. **Version check** — report the observed API/protocol/firmware identifiers
-   (e.g. `ProtocolVersion`, `MAIN`, `HMI`) so changes over time are visible.
+- **`-m` — check only**: fetch `/v1.0/device/measurePoints`, compare against
+  `column_metadata`, report differences (new entries, renamed/alias changes,
+  unmapped entries per §9.3), report new/unknown columns and versions. If there
+  are no differences: print "no metadata changes". If there are: list them and
+  prompt: *"run `python3 deye-logger.py -u` to apply the metadata update."*
+- **`-u` — update**: same comparison + reports, then upsert `column_metadata`
+  (alias rule §9.3).
+- **Version report** reads `MAIN`/`HMI`/`ProtocolVersion` from `telemetry_text`
+  (captured on every refresh, §6.4), with a "no data captured yet" fallback —
+  no data fetch required.
 
-`-m` / `--meta` remains as a metadata-only shortcut (step 2 above) for
-backward compatibility; `-u` / `--update` is the comprehensive maintenance pass.
+New/unknown API field codes (not mapped to a known DB column) are logged for
+review; their non-numeric values are already captured in `telemetry_text` on
+each refresh when they change (§6.4).
 
 ### 7.3 Historical Bulk Import
 
@@ -558,11 +560,11 @@ usage: deye-logger.py [-h] [--fetch-since FETCH_SINCE] [-g GAP]
 | --- | --- | --- | --- |
 | `--fetch-since` | str | — | Bulk import from date (7-day chunking) |
 | `-g, --gap` | int | `3` | Min gap minutes to trigger backfill |
-| `-u, --update` | flag | — | Maintenance pass: refresh data **and** update column metadata, detect new columns, and report API/firmware version (§7.2) |
+| `-m, --meta` | flag | — | Metadata check only: compare measure-points catalog vs `column_metadata`, report differences/new columns/versions; no writes, no data fetch (§7.2) |
+| `-u, --update` | flag | — | Metadata update: same check as `-m`, then upsert `column_metadata`; no data fetch (§7.2) |
 | `-ci, --complete-incomplete` | flag | — | Re-fetch days with incomplete records (`complete='N'`) and fill their NULL fields from the history API (fill-only merge, §7.6) |
 | `-fs, --find-spurious` | flag | — | Detect spurious records |
 | `-ds, --delete-spurious` | flag | — | Delete spurious records |
-| `-m, --meta` | flag | — | Update column metadata only (subset of `-u`; the metadata step of §7.2) |
 | `--force` | flag | — | Override lock file (clear stale/active lock) |
 | `-db` | str | script dir | Path to SQLite database |
 
@@ -593,20 +595,23 @@ The response contains field codes and names for all available measure points. Th
 
 If the `column_metadata` table does not exist, the script creates it automatically (using `CREATE TABLE IF NOT EXISTS`).
 
-### 9.3 Metadata Update
+### 9.3 Metadata Check / Update
 
-Column metadata is **not updated on every refresh**. It is refreshed only during
-the **update** maintenance pass (§7.2):
+Column metadata is **not updated on every refresh**. It is checked/updated only
+by the **metadata maintenance pass** (§7.2):
 
 ```bash
-python deye-logger.py --update     # full maintenance pass (data + metadata + new-column + version)
-python deye-logger.py --meta       # metadata only (backward-compatible shortcut)
+python deye-logger.py -m        # check only — no writes, no data fetch
+python deye-logger.py -u        # check + upsert column_metadata, no data fetch
 ```
 
-The `refresh` cycle (§7.1) never touches `column_metadata`, keeping it fast. On
-an update, known columns are upserted (INSERT OR REPLACE) so previously-known
-columns are preserved even if the API returns fewer fields, and new/unknown API
-field codes are surfaced for review (see §7.2 step 3).
+`-m` and `-u` perform the same comparison (measure-points catalog vs stored
+`column_metadata`): they report differences (new entries, renamed/alias
+changes, unmapped entries), new/unknown API columns, and version identifiers
+(from `telemetry_text`, §6.4). `-m` writes nothing and, when differences exist,
+prompts the user to run `-u`; `-u` upserts known columns (INSERT OR REPLACE) so
+previously-known columns are preserved even if the API returns fewer fields.
+Neither flag fetches measurements or scans/backfills gaps.
 
 **Alias rule** (§5.8, #105): when several API codes map to the same DB column
 (a rename), `column_metadata` stores the code the API **currently returns** —
@@ -617,12 +622,12 @@ naming) wins; if none of the aliases are returned, the first one in map order
 **Drives history requests** (§4.2, 3.3): the stored `api_field_code` is the
 name `build_history_batches()` requests from the history API for that column
 (fallback: newest alias in `HISTORY_FIELD_MAP` when no metadata row exists).
-So `-m` is the operational switch that redirects history requests after a
-rename.
+So `-u` (applying the alias) is the operational switch that redirects history
+requests after a rename; `-m` reveals whether such an update is needed.
 
 **Unmapped catalog entries** (3.3): entries returned by the measure-points
 catalog that map to no known column (e.g. `MAIN`, `HMI`, or a freshly renamed
-point) are reported on the update pass, making renames discoverable.
+point) are reported, making renames discoverable.
 
 ### 9.4 Field Mapping
 
@@ -740,6 +745,25 @@ rename handling of §5.8/§6.1/§9.3 (#105):
 | 6 | Invalid measure point warning | a batch rejected with `code 2104007` prints the one-shot actionable hint (add alias → `-m` → `-ci`) and is not re-printed for repeat occurrences in the same run; other codes keep the generic error (§5.9) |
 | 7 | Unmapped catalog entries report | `-m` on a catalog containing an unknown name reports it; known names are not reported (§9.3) |
 
+### 12.6 Metadata-only `-m`/`-u` Tests
+
+Tests are located in `deye-cloud/test/test_meta_modes.py`. Run with:
+
+```bash
+python3 deye-cloud/test/test_meta_modes.py
+```
+
+Self-contained (dummy credentials, temp database, no network). Verifies the
+rationalized metadata-only semantics of §7.2 (#106):
+
+| Test | Description | Expected |
+| --- | --- | --- |
+| 1 | `-m` with no differences | reports "no metadata changes", no `-u` prompt, versions reported from `telemetry_text`, DB unchanged, no latest/history/gap calls |
+| 2 | `-m` with differences | differences + new/unknown columns + versions reported, `-u` prompt shown, DB unchanged, no latest/history/gap calls |
+| 3 | `-u` with differences | `column_metadata` updated (alias rule §9.3), update reported, no `-u` prompt, no latest/history/gap calls |
+| 4 | Versions fallback | "no data captured yet" when `telemetry_text` has no version keys |
+| 5 | `compare_column_metadata()` in sync | returns empty diff list |
+
 ## 13. Change Management
 
 This section tracks changes to the design document itself. Every modification to this document must be recorded below.
@@ -759,3 +783,4 @@ This section tracks changes to the design document itself. Every modification to
 | 3.1 | 2026-12-01 | §5.8, §6.1, §9.3, §12.5 | Deye rename `TotalGeneratorProduction` → `TotalProductionGenerator` (effective 2026-10-25, silently omitted from responses) — document the rename quirk; both names map to `total_generator_production` (realtime alias chain, history dual mapping); `column_metadata` stores the alias the API currently returns (#105) |
 | 3.2 | 2026-12-01 | §4.2, §5.8, §12.5 | Fix: history request batches now send the new name `TotalProductionGenerator` (batch 9) and keep the legacy name in its own batch 10 for pre-rename backfill — the 3.1 request batch still sent only the old name, which the API silently omits, leaving all records since 2026-10-25 stuck at `complete='N'` (#105) |
 | 3.3 | 2026-12-01 | §4.2, §5.5, §5.8, §5.9, §9.3, §12.5 | Future-proofing for measure-point renames (#105 follow-up): history requests are built by `build_history_batches()` from `column_metadata.api_field_code` (newest-alias fallback) instead of hard-coded names — a future rename is fixed by adding the alias to the map + one `-m` run, no batching edits; legacy batch dropped (the API now rejects the old name with `2104007` for **all** dates, including pre-rename; the new name serves all history — verified 2026-12-01); new §5.9 documents the explicit rejection; a `2104007` batch response prints a one-shot actionable hint (add alias → `-m` → `-ci`) instead of a repeated generic error; `-m`/`-u` reports catalog entries that map to no known column, making renames discoverable |
+| 3.4 | 2026-12-01 | §1, §2.2, §7.1, §7.2, §8, §9.3, §12.6 | Rationalize `-m`/`-u` as metadata-only (#106): both fetch measure-points catalog, compare vs `column_metadata`, report diffs/new columns/versions; `-m` is check-only (no writes, prompts to run `-u` on differences), `-u` upserts `column_metadata`; **neither fetches measurements or scans/backfills gaps**. Version report reads `MAIN`/`HMI`/`ProtocolVersion` from `telemetry_text` (no data fetch) with "no data captured yet" fallback. Default refresh unchanged (data-only). |
