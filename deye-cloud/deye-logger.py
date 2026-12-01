@@ -15,8 +15,8 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # ==================== CONFIGURATION ====================
-SCRIPT_VERSION = "3.3.0"
-# Major.minor must agree with deye-cloud-design.md (design v3.1)
+SCRIPT_VERSION = "3.4.0"
+# Major.minor must agree with deye-cloud-design.md (design v3.4)
 # Fallback default: database in the same directory as the script
 # SCRIPT_DIR can be overridden via DEYE_SCRIPT_DIR env var (useful for testing)
 SCRIPT_DIR = os.environ.get("DEYE_SCRIPT_DIR", os.path.dirname(os.path.abspath(__file__)))
@@ -443,7 +443,7 @@ def fetch_measure_points(token: str) -> list:
         return []
 
 
-def populate_column_metadata(token: str, measure_points: list = None) -> bool:
+def populate_column_metadata(token: str, measure_points: list = None, report_unmapped: bool = True) -> bool:
     """Fetches column metadata from DeyeCloud API and stores in column_metadata table.
 
     Known columns are upserted (INSERT OR REPLACE) so that previously-known
@@ -452,8 +452,8 @@ def populate_column_metadata(token: str, measure_points: list = None) -> bool:
     field codes using _field_code_to_label() and _derive_unit().
 
     `measure_points` may be supplied by the caller to avoid a duplicate API call
-    (used by the -u/--update maintenance pass). Returns True if metadata was
-    updated, False if the API failed (existing data preserved).
+    (used by the -u/--update metadata pass, design §7.2/§9.3). Returns True if
+    metadata was updated, False if the API failed (existing data preserved).
     """
     print("  Fetching column metadata from DeyeCloud API...")
 
@@ -474,7 +474,7 @@ def populate_column_metadata(token: str, measure_points: list = None) -> bool:
     # Report catalog entries that map to no known column (design §9.3, 3.3) —
     # makes a Deye rename discoverable (a freshly renamed point lands here).
     unmapped = sorted(available_api_fields - set(HISTORY_FIELD_MAP))
-    if unmapped:
+    if unmapped and report_unmapped:
         print(f"  \u2139\ufe0f  {len(unmapped)} catalog entrie(s) not mapped to any column: "
               f"{', '.join(unmapped)}")
 
@@ -1501,39 +1501,131 @@ def detect_new_columns(measure_points):
     return sorted(set(measure_points) - known)
 
 
-def report_versions(raw):
-    """Reports the API/protocol/firmware version identifiers from a raw capture."""
+def compare_column_metadata(measure_points):
+    """Compares the measure-points catalog against the stored column_metadata (§9.3).
+
+    Per DB column the alias rule decides what should be stored: the code the
+    API currently returns (newest alias in map order wins; original-name
+    fallback when no alias is returned, §5.8). Returns a list of
+    human-readable difference lines — an empty list means the stored metadata
+    already matches the catalog (nothing for -u to apply).
+    """
+    available = set(measure_points)
+
+    # Alias rule (§5.8/§9.3) — same selection as populate_column_metadata().
+    codes_by_column = {}
+    for api_code, db_col in HISTORY_FIELD_MAP.items():
+        codes_by_column.setdefault(db_col, []).append(api_code)
+    preferred = {}
+    for col, codes in codes_by_column.items():
+        if len(codes) > 1:
+            preferred[col] = next((c for c in reversed(codes) if c in available), codes[0])
+        else:
+            preferred[col] = codes[0]
+
+    conn = sqlite3.connect(DB_NAME)
+    try:
+        stored = dict(conn.execute(
+            "SELECT column_name, api_field_code FROM column_metadata "
+            "WHERE api_field_code IS NOT NULL").fetchall())
+    except sqlite3.Error:
+        stored = {}
+    finally:
+        conn.close()
+
+    diffs = []
+    for col in sorted(preferred):
+        code = preferred[col]
+        if col not in stored:
+            diffs.append(f"new column: {col} -> {code}")
+        elif stored[col] != code:
+            diffs.append(f"{col}: {stored[col]} -> {code} (renamed/alias change)")
+
+    # Columns present in stored metadata but whose aliases are all absent from
+    # the catalog (entry no longer in catalog / removed). Metadata-only columns
+    # have no api_field_code and are excluded from `stored`.
+    for col, stored_code in sorted(stored.items()):
+        codes = codes_by_column.get(col, [stored_code])
+        if not any(c in available for c in codes):
+            diffs.append(f"{col}: {stored_code} no longer in catalog")
+
+    return diffs
+
+
+def report_versions():
+    """Reports the API/protocol/firmware version identifiers from telemetry_text.
+
+    The identifiers (ProtocolVersion, MAIN, HMI) are captured in telemetry_text
+    on every refresh (§6.4), so no data fetch is needed. Prints a fallback
+    when no data has been captured yet.
+    """
     version_keys = ["ProtocolVersion", "MAIN", "HMI"]
-    found = [(k, raw[k]) for k in version_keys if k in raw]
+    stored = {}
+    try:
+        conn = sqlite3.connect(DB_NAME)
+        try:
+            rows = conn.execute(
+                "SELECT api_key, value FROM telemetry_text WHERE api_key IN (?, ?, ?)",
+                version_keys).fetchall()
+            stored = dict(rows)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        stored = {}
+    found = [(k, stored[k]) for k in version_keys if k in stored]
     if found:
         for k, v in found:
             print(f"    {k}: {v}")
     else:
-        print("    (no version fields present in latest data)")
+        print("    (no data captured yet)")
 
 
-def run_update_pass(token, latest):
-    """Runs the update maintenance pass (design §7.2).
+def run_metadata_pass(token, apply):
+    """Runs the metadata maintenance pass shared by -m (check) and -u (update) — §7.2.
 
-    After the data refresh, this refreshes column metadata, detects new/unknown
-    API columns, and reports API/firmware version identifiers.
+    Fetches the measure-points catalog, compares it against the stored
+    column_metadata, and reports new/unknown catalog entries, differences,
+    and version identifiers. Never fetches measurements (latest/history) and
+    never scans/backfills gaps — data ingestion is the default refresh's job
+    alone (§7.1). With apply=False (-m) nothing is written; with apply=True
+    (-u) the comparison result is upserted into column_metadata (§9.3).
     """
-    print("  [update] Refreshing column metadata...")
+    mode = "update" if apply else "meta"
+    print(f"  [{mode}] Fetching measure-point catalog...")
     measure_points = fetch_measure_points(token)
-    if measure_points:
-        populate_column_metadata(token, measure_points)
-        new_cols = detect_new_columns(measure_points)
-        if new_cols:
-            print(f"  [update] {len(new_cols)} new/unknown API field(s) (non-numeric values captured in telemetry_text):")
-            for c in new_cols:
-                print(f"    - {c}")
-        else:
-            print("  [update] No new/unknown API columns detected.")
-    else:
-        print("  [update] \u26a0\ufe0f Could not fetch measure points — column metadata not updated.")
+    if not measure_points:
+        print(f"  [{mode}] \u26a0\ufe0f Could not fetch measure points — column metadata not checked.")
+        return
 
-    print("  [update] Version check:")
-    report_versions((latest or {}).get("raw") or {})
+    unmapped = sorted(set(measure_points) - set(HISTORY_FIELD_MAP))
+    if unmapped:
+        print(f"  [{mode}] \u2139\ufe0f  {len(unmapped)} catalog entrie(s) not mapped to any column: "
+              f"{', '.join(unmapped)}")
+
+    new_cols = detect_new_columns(measure_points)
+    if new_cols:
+        print(f"  [{mode}] {len(new_cols)} new/unknown API field(s) "
+              f"(non-numeric values captured in telemetry_text):")
+        for c in new_cols:
+            print(f"    - {c}")
+    else:
+        print(f"  [{mode}] No new/unknown API columns detected.")
+
+    diffs = compare_column_metadata(measure_points)
+    if diffs:
+        print(f"  [{mode}] Metadata changes ({len(diffs)}):")
+        for line in diffs:
+            print(f"    - {line}")
+        if apply:
+            populate_column_metadata(token, measure_points, report_unmapped=False)
+            print(f"  [{mode}] \u2705 column_metadata updated.")
+        else:
+            print(f"  [{mode}] Run `python3 deye-logger.py -u` to apply the metadata update.")
+    else:
+        print(f"  [{mode}] No metadata changes.")
+
+    print(f"  [{mode}] Version check:")
+    report_versions()
 
 
 def main():
@@ -1552,9 +1644,11 @@ def main():
     parser.add_argument("-ds", "--delete-spurious", action="store_true",
                         help="Delete spurious records previously identified by --find-spurious.")
     parser.add_argument("-m", "--meta", action="store_true",
-                        help="Update column metadata only (metadata step of the -u/--update pass).")
+                        help="Metadata check only: compare the measure-points catalog against column_metadata, "
+                             "report differences, new/unknown columns and versions — no writes, no data fetch.")
     parser.add_argument("-u", "--update", action="store_true",
-                        help="Maintenance pass: refresh data AND update column metadata, detect new columns, and report API/firmware version.")
+                        help="Metadata update: same check as -m, then write the result to column_metadata. "
+                             "Neither -m nor -u fetches measurements or scans/backfills gaps.")
     parser.add_argument("-ci", "--complete-incomplete", action="store_true",
                         help="Re-fetch days with incomplete records (complete='N') and fill their NULL fields "
                              "from the history API (fill-only merge — existing values are never overwritten).")
@@ -1603,6 +1697,14 @@ def main():
             print("Failed to acquire access token.")
             return
 
+        # Metadata maintenance pass — -m (check only) / -u (check + update).
+        # Branches before any data fetch: neither flag fetches measurements or
+        # scans/backfills gaps — that is the default refresh's job alone
+        # (design §7.1/§7.2).
+        if args.meta or args.update:
+            run_metadata_pass(token, apply=args.update)
+            return
+
         if args.fetch_since:
             try:
                 since_dt = parse_date(args.fetch_since)
@@ -1638,13 +1740,6 @@ def main():
             print("  ❌ No data returned from API.")
 
         total_new += scan_and_fix_time_gaps(token, args.gap)
-
-        # Maintenance pass — full update (-u) or metadata-only (-m). Never runs
-        # on the default refresh, keeping it fast (design §7.1/§7.2).
-        if args.update:
-            run_update_pass(token, latest)
-        elif args.meta:
-            populate_column_metadata(token)
 
         if total_new == 0:
             print("No new data found.")
