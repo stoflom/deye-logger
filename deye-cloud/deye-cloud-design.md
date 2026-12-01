@@ -1,6 +1,6 @@
 # Deye Cloud — Design Document
 
-**Version:** 3.2
+**Version:** 3.3
 
 ---
 
@@ -134,10 +134,22 @@ Database path resolution priority (highest first):
 
 ### 4.2 Measure Point Batching
 
-45 fields are split into 9 batches of 5 (API limit), plus one single-field
-legacy-name batch (§5.8, #105):
+45 fields are split into 9 batches of 5 (API limit). Batches are defined as
+groups of **DB columns** (`HISTORY_COLUMN_BATCHES`); the API name actually
+requested for each column is resolved at fetch time by
+`build_history_batches()`:
 
-| Batch | Fields |
+- if `column_metadata.api_field_code` is stored for the column (refreshed by
+  `-m`/`-u`, §9.3) that name is used — i.e. the alias the API **currently
+  returns**;
+- otherwise (fresh DB, metadata not fetched yet) the newest alias in
+  `HISTORY_FIELD_MAP` for the column is used.
+
+So after a Deye rename (§5.8) the history request follows the alias map +
+one `-m` run — the batching itself never needs editing (request names as of
+3.3 shown):
+
+| Batch | Requested names (current aliases) |
 | --- | --- |
 | 1 | `DailyActiveProduction`, `TotalActiveProduction`, `InverterOutputPowerL1L2`, `SOC`, `BatteryVoltage` |
 | 2 | `BatteryCurrent`, `TotalGridPower`, `GridVoltageL1L2`, `GridFrequency`, `DCPowerPV2` |
@@ -148,7 +160,6 @@ legacy-name batch (§5.8, #105):
 | 7 | `DailyGridFeedIn`, `DailyEnergyPurchased`, `LoadVoltageL1L2`, `GridCurrentL1L2`, `ExternalCTPowerL1L2` |
 | 8 | `BatteryRatedCapacity`, `Temperature- Battery`, `DC Temperature`, `AC Temperature`, `RatedPower` |
 | 9 | `GeneratorFrequency`, `GenVoltage`, `TotalProductionGenerator`, `ACVoltageRUA`, `ACCurrentRUA` |
-| 10 (legacy) | `TotalGeneratorProduction` (pre-rename name — kept so pre-rename history can still be backfilled under the old key; silently omitted for post-rename dates) |
 
 ## 5. API Quirks & Workarounds
 
@@ -171,7 +182,7 @@ The API silently caps responses at ~1440 data points (one day at 1-min granulari
 
 ### 5.5 Measure Point Names
 
-The history API uses string names (e.g. `"SOC"`, `"BatteryVoltage"`), not numeric IDs. Names are retrieved from `/v1.0/device/measurePoints`.
+The history API uses string names (e.g. `"SOC"`, `"BatteryVoltage"`), not numeric IDs. Names are retrieved from `/v1.0/device/measurePoints`. The catalog is the authoritative list of currently valid names — names removed or renamed by Deye stop working for **all** dates (§5.8, §5.9).
 
 ### 5.6 Bearer Token Casing
 
@@ -205,15 +216,43 @@ the field list matches a known map.
 
 As of **2026-10-25 00:01**, DeyeCloud no longer returns `TotalGeneratorProduction` —
 the measure point was renamed to `TotalProductionGenerator` (same value shape:
-a constant lifetime generator-production counter). Unknown or removed measure
-points are **silently omitted** from responses — no error code — so a renamed
-field looks like missing data and every record after the rename is stored with
-`complete='N'` (#105). Both names are mapped to `total_generator_production`
-(§6.1). The history **request** batches send the new name (batch 9, §4.2) and
-the legacy name in its own batch 10, so both post-rename and pre-rename days
-return the field; `--complete-incomplete` (§7.6) repairs the affected rows.
-(Design 3.1 documented the dual mapping but the request batch still sent only
-the old name, so `-ci` could not repair anything — fixed in 3.2.)
+a constant lifetime generator-production counter). Both names are mapped to
+`total_generator_production` (§6.1). Observed API behaviour (verified
+2026-12-01, #105):
+
+- **The old name is globally invalid**: requesting
+  `TotalGeneratorProduction` is explicitly rejected with
+  `code 2104007 'measure point invalid'` — **including for pre-rename dates**.
+  Deye re-keyed historical data under the new name.
+- **The new name serves all history**: `TotalProductionGenerator` returns
+  pre-rename dates too (2026-10-24 → 720 points).
+
+No API version change accompanied the rename (endpoints stayed at `/v1.0/...`),
+so version-based gating is not possible; renames are detected operationally:
+`-m`/`-u` reports catalog entries that map to no known column (§9.3), and a
+batch rejected with `code 2104007` makes `fetch_historical_range()` print a
+one-shot, actionable warning — add the new name to the alias map, run `-m`
+to update the column metadata, re-run `-ci` to repair — instead of a repeated
+generic error. The request path follows §4.2 (metadata-driven names), so
+after the alias map + `-m` the repair needs no further code change;
+`--complete-incomplete` (§7.6) then repairs the affected rows.
+
+(3.1 mapped both names in the parse path but the request batch still sent
+only the old name, so `-ci` could repair nothing; 3.2 hard-coded the new name
+plus a legacy batch — which the API rejects outright with 2104007; 3.3 makes
+the request path alias/metadata-driven.)
+
+### 5.9 Invalid Measure Points Are Explicitly Rejected
+
+A history request that names an unknown or removed measure point returns
+HTTP 200 with `code 2104007`, `msg 'measure point invalid'` and an empty
+`dataList` (verified 2026-12-01: the pre-rename
+`TotalGeneratorProduction` is rejected for **every** date, #105). Only the
+failed batch is affected — the other batches still return their data — but
+the affected column stays NULL on every record until the request uses a
+valid name again. `fetch_historical_range()` recognises `2104007` and prints
+a one-shot, actionable warning (add the new alias → `-m` → `-ci`, §5.8)
+rather than a repeated generic per-day error.
 
 ## 6. Data Model
 
@@ -575,6 +614,16 @@ when several aliases are returned, the latest one in map order (the most recent
 naming) wins; if none of the aliases are returned, the first one in map order
 (the original name) is kept.
 
+**Drives history requests** (§4.2, 3.3): the stored `api_field_code` is the
+name `build_history_batches()` requests from the history API for that column
+(fallback: newest alias in `HISTORY_FIELD_MAP` when no metadata row exists).
+So `-m` is the operational switch that redirects history requests after a
+rename.
+
+**Unmapped catalog entries** (3.3): entries returned by the measure-points
+catalog that map to no known column (e.g. `MAIN`, `HMI`, or a freshly renamed
+point) are reported on the update pass, making renames discoverable.
+
 ### 9.4 Field Mapping
 
 The script uses `FIELD_MAP` (DB column → API key names) and `HISTORY_FIELD_MAP` (API key → DB column) to map DeyeCloud API field codes to internal database column names. These mappings are used for:
@@ -687,7 +736,9 @@ rename handling of §5.8/§6.1/§9.3 (#105):
 | 2 | `parse_device_data()` alias chain | the old name wins when both are returned; the new name is used when only it is returned |
 | 3 | `populate_column_metadata()` alias selection | stored `api_field_code` is the alias the API currently returns; first-in-map fallback when none are returned |
 | 4 | `save_records()` completeness via alias | a 45-field record captured through the new name is stored `complete='Y'` |
-| 5 | `HISTORY_MEASURE_POINT_BATCHES` name coverage | both `TotalGeneratorProduction` and `TotalProductionGenerator` are requested, no duplicates, and every batch stays within the 5-point API limit (§4.2) |
+| 5 | `build_history_batches()` name resolution | fallback requests the newest alias per column (9×5, no duplicates, within the 5-point limit); a stored `column_metadata.api_field_code` wins over the alias fallback (§4.2) |
+| 6 | Invalid measure point warning | a batch rejected with `code 2104007` prints the one-shot actionable hint (add alias → `-m` → `-ci`) and is not re-printed for repeat occurrences in the same run; other codes keep the generic error (§5.9) |
+| 7 | Unmapped catalog entries report | `-m` on a catalog containing an unknown name reports it; known names are not reported (§9.3) |
 
 ## 13. Change Management
 
@@ -707,3 +758,4 @@ This section tracks changes to the design document itself. Every modification to
 | 3.0 | 2026-12-01 | §1, §7.6, §8, §12.4 | New feature: incomplete data completion — new `-ci/--complete-incomplete` pass re-fetches days containing `complete='N'` records and fills their NULL fields via fill-only merge (`COALESCE`, existing values never overwritten), recomputing `complete` and `fetch_timestamp`; idempotent, no `gap_attempts` interaction; leftover rows remain eligible for §7.5 deletion (#104) |
 | 3.1 | 2026-12-01 | §5.8, §6.1, §9.3, §12.5 | Deye rename `TotalGeneratorProduction` → `TotalProductionGenerator` (effective 2026-10-25, silently omitted from responses) — document the rename quirk; both names map to `total_generator_production` (realtime alias chain, history dual mapping); `column_metadata` stores the alias the API currently returns (#105) |
 | 3.2 | 2026-12-01 | §4.2, §5.8, §12.5 | Fix: history request batches now send the new name `TotalProductionGenerator` (batch 9) and keep the legacy name in its own batch 10 for pre-rename backfill — the 3.1 request batch still sent only the old name, which the API silently omits, leaving all records since 2026-10-25 stuck at `complete='N'` (#105) |
+| 3.3 | 2026-12-01 | §4.2, §5.5, §5.8, §5.9, §9.3, §12.5 | Future-proofing for measure-point renames (#105 follow-up): history requests are built by `build_history_batches()` from `column_metadata.api_field_code` (newest-alias fallback) instead of hard-coded names — a future rename is fixed by adding the alias to the map + one `-m` run, no batching edits; legacy batch dropped (the API now rejects the old name with `2104007` for **all** dates, including pre-rename; the new name serves all history — verified 2026-12-01); new §5.9 documents the explicit rejection; a `2104007` batch response prints a one-shot actionable hint (add alias → `-m` → `-ci`) instead of a repeated generic error; `-m`/`-u` reports catalog entries that map to no known column, making renames discoverable |
