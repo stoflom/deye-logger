@@ -1,22 +1,24 @@
 # Deye Cloud — Design Document
 
-**Version:** 2.2
+**Version:** 3.0
 
 ---
 
 ## 1. Overview
 
-The Deye Cloud logger is a Python script (`deye-logger.py`) that fetches telemetry data from the [DeyeCloud API](https://deyecloud.com) and stores it in a local SQLite database. It supports three operational modes:
+The Deye Cloud logger is a Python script (`deye-logger.py`) that fetches telemetry data from the [DeyeCloud API](https://deyecloud.com) and stores it in a local SQLite database. It supports four operational modes:
 
 1. **Normal operation** — fetch latest telemetry and auto-backfill time gaps.
 2. **Historical bulk import** — `--fetch-since` for initial data loads.
 3. **Spurious data management** — `--find-spurious` / `--delete-spurious` to detect and remove corrupted records.
+4. **Incomplete data completion** — `--complete-incomplete` repairs `complete='N'` records by re-fetching the affected days and filling their NULL fields (fill-only merge).
 
 Command-line arguments:
 
 - `--fetch-since <date>` — bulk import from date
 - `-g, --gap <minutes>` — min gap to trigger backfill (default `3`)
 - `-u, --update` — maintenance pass: refresh data **and** update column metadata, detect new columns, report versions
+- `-ci, --complete-incomplete` — re-fetch days with incomplete records and fill their NULL fields (fill-only merge)
 - `-fs, --find-spurious` — detect spurious records
 - `-ds, --delete-spurious` — delete spurious records
 - `-m, --meta` — update column metadata only
@@ -449,11 +451,47 @@ python deye-logger.py --delete-spurious
 
 Deletes all entries from `inverter_telemetry` where `device_timestamp` exists in `spurious_records`, then clears the tracking table.
 
+### 7.6 Incomplete Data Completion (`-ci` / `--complete-incomplete`)
+
+Incomplete records — `complete='N'`, i.e. fewer than 45 fields returned — are
+never repaired by the automatic gap scanner, because gap detection keys off
+missing *timestamps*: a row that exists but has NULL fields opens no gap. A
+common cause is a single failed history-API batch call while backfilling a
+day (§4.2): the day is then stored with exactly 5 NULL columns and every row
+marked `complete='N'`, while the day still contains no timestamp gaps. Before
+this pass, the only way to handle such rows was to delete them (§7.5). The
+completion pass instead recovers the missing fields from the DeyeCloud
+history API (#104).
+
+```bash
+python deye-logger.py --complete-incomplete
+```
+
+The pass works as follows:
+
+1. Select all rows with `complete IS NULL OR complete='N'` and group them by
+   day.
+2. For each affected day, re-query the history API day-by-day via the
+   existing `fetch_historical_range()` / `parse_history_response()` path.
+3. **Fill-only merge** into the existing rows:
+   - Only NULL columns are filled (`COALESCE`) — existing values are **never**
+     overwritten.
+   - `complete` is recomputed to `'Y'` once all 45 `EXPECTED_FIELDS` are
+     present (this also self-heals stale `'N'` flags on already-complete rows).
+   - `fetch_timestamp` is updated for rows that became complete.
+   - Rows for which the API has no data are left untouched and reported.
+4. Report: rows examined, rows completed, rows still incomplete.
+
+The pass is idempotent: with no incomplete rows it performs no API calls. It
+does not consult or write `gap_attempts` (that table tracks time gaps only),
+and rows the API cannot complete remain available for the
+`--find-spurious` / `--delete-spurious` workflow (§7.5).
+
 ## 8. Command-Line Interface
 
 ```
 usage: deye-logger.py [-h] [--fetch-since FETCH_SINCE] [-g GAP]
-                      [-u] [-fs] [-ds] [-m] [--force] [-db DB]
+                      [-u] [-ci] [-fs] [-ds] [-m] [--force] [-db DB]
 ```
 
 | Flag | Type | Default | Description |
@@ -461,6 +499,7 @@ usage: deye-logger.py [-h] [--fetch-since FETCH_SINCE] [-g GAP]
 | `--fetch-since` | str | — | Bulk import from date (7-day chunking) |
 | `-g, --gap` | int | `3` | Min gap minutes to trigger backfill |
 | `-u, --update` | flag | — | Maintenance pass: refresh data **and** update column metadata, detect new columns, and report API/firmware version (§7.2) |
+| `-ci, --complete-incomplete` | flag | — | Re-fetch days with incomplete records (`complete='N'`) and fill their NULL fields from the history API (fill-only merge, §7.6) |
 | `-fs, --find-spurious` | flag | — | Detect spurious records |
 | `-ds, --delete-spurious` | flag | — | Delete spurious records |
 | `-m, --meta` | flag | — | Update column metadata only (subset of `-u`; the metadata step of §7.2) |
@@ -584,6 +623,26 @@ the pipeline) and verifies, against a temporary in-memory database, that:
 These tests are self-contained (dummy credentials, temp database) and do not
 read or write the real `.env` or production database.
 
+### 12.4 Incomplete Data Completion Tests
+
+Tests are located in `deye-cloud/test/test_complete_incomplete.py`. Run with:
+
+```bash
+python3 deye-cloud/test/test_complete_incomplete.py
+```
+
+The suite loads the ingestion functions from `deye-logger.py` (without running
+the pipeline), uses a temporary database and a mocked history fetch, and
+verifies the fill-only completion semantics (§7.6, #104):
+
+| Test | Description | Expected |
+| --- | --- | --- |
+| 1 | Fill NULL fields from mocked history | a 40/45 row is completed; existing values unchanged; `complete='Y'`; `fetch_timestamp` updated; an existing `complete='Y'` row on the same day is never touched |
+| 2 | API data still missing a field | row stays `complete='N'`, existing values intact, row reported as remaining |
+| 3 | History API returns no data | row left intact (`complete='N'`), existing values unchanged |
+| 4 | Idempotency | after repair, a second run reports 0 incomplete rows and performs no history fetch |
+| 5 | No incomplete rows | early exit, no history fetch |
+
 ## 13. Change Management
 
 This section tracks changes to the design document itself. Every modification to this document must be recorded below.
@@ -599,3 +658,4 @@ This section tracks changes to the design document itself. Every modification to
 | 2.0 | 2026-09-17 | §2, §5.7, §6.1, §6.3, §6.4, §7.1, §7.2, §8, §9 | New features: (1) full raw data capture — new `telemetry_raw` table mirrors every API field (incl. non-numeric `MAIN`/`HMI` firmware strings and unknown fields); best-effort numeric conversion via `_to_number()`; ingestion no longer assumes all values are numeric; document the API's non-fixed superset of fields (§5.7); clearer error logging names the failing stage/endpoint (#91). (2) refresh/update split — the default run is a fast data-only **refresh** (no metadata); new `-u/--update` maintenance pass refreshes column metadata, detects new columns, and reports API/firmware version (§7.2) (#92) |
 | 2.2 | 2026-09-17 | §2, §5.7, §6.3, §6.4, §7.1, §7.2, §10, §12 | `telemetry_raw` → `telemetry_text` (#93): only **non-numeric** values are stored (numeric data is no longer duplicated from `inverter_telemetry`); one row per `api_key`, updated only when the value changes; one-time `telemetry_text` migration drops the old `telemetry_raw` data |
 | 2.1 | 2026-09-17 | §1 | Overview now lists all command-line arguments accepted by `deye-logger.py` (full reference remains §8) |
+| 3.0 | 2026-12-01 | §1, §7.6, §8, §12.4 | New feature: incomplete data completion — new `-ci/--complete-incomplete` pass re-fetches days containing `complete='N'` records and fills their NULL fields via fill-only merge (`COALESCE`, existing values never overwritten), recomputing `complete` and `fetch_timestamp`; idempotent, no `gap_attempts` interaction; leftover rows remain eligible for §7.5 deletion (#104) |

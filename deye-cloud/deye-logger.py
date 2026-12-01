@@ -15,8 +15,8 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # ==================== CONFIGURATION ====================
-SCRIPT_VERSION = "2.0.0"
-# Major.minor must agree with deye-cloud-design.md (design v2.0)
+SCRIPT_VERSION = "3.0.0"
+# Major.minor must agree with deye-cloud-design.md (design v3.0)
 # Fallback default: database in the same directory as the script
 # SCRIPT_DIR can be overridden via DEYE_SCRIPT_DIR env var (useful for testing)
 SCRIPT_DIR = os.environ.get("DEYE_SCRIPT_DIR", os.path.dirname(os.path.abspath(__file__)))
@@ -1136,6 +1136,127 @@ def scan_and_fix_time_gaps(token, gap_threshold_minutes=GAP_THRESHOLD_MINUTES):
 
     return total_recovered
 
+def complete_incomplete_records(token):
+    """Re-fetches days that contain incomplete records and fills their NULL fields.
+
+    A record is incomplete when `complete` is 'N' (or NULL) — e.g. one failed
+    history-API batch call during backfill leaves a whole day with 5 NULL
+    columns (see #104). The time-gap scanner never revisits such days because
+    the timestamps exist, so without this pass the missing fields stay NULL
+    forever (or the rows get deleted via --find-spurious/--delete-spurious).
+
+    For each affected day the history API is re-queried via the existing
+    fetch_historical_range()/parse_history_response() path and the fetched
+    values are merged with fill-only semantics (see
+    merge_history_into_incomplete()). Idempotent: with no incomplete rows no
+    API call is made.
+    """
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT device_timestamp FROM inverter_telemetry "
+        "WHERE complete IS NULL OR complete = 'N' "
+        "ORDER BY device_timestamp ASC")
+    rows = cursor.fetchall()
+    conn.close()
+
+    if not rows:
+        print("  No incomplete records found.")
+        return 0
+
+    # Group incomplete timestamps by day
+    day_timestamps = {}  # 'YYYY-MM-DD' -> [device_timestamp, ...]
+    for (ts,) in rows:
+        try:
+            day = datetime.strptime(ts, '%Y-%m-%d %H:%M:%S').strftime('%Y-%m-%d')
+        except ValueError:
+            continue
+        day_timestamps.setdefault(day, []).append(ts)
+
+    print(f"Found {len(rows)} incomplete record(s) across {len(day_timestamps)} day(s).")
+
+    total_completed = 0
+    total_remaining = 0
+
+    for day in sorted(day_timestamps):
+        pending = day_timestamps[day]
+        print(f"  Querying history for {day} ({len(pending)} incomplete record(s))...")
+
+        start_date = datetime.strptime(day, '%Y-%m-%d').date()
+        end_date = start_date + timedelta(days=1)
+        history_data = fetch_historical_range(token, start_date, end_date)
+        records = parse_history_response(history_data) if history_data else []
+
+        if not records:
+            print(f"  ⚠️ History API returned no data for {day} — {len(pending)} record(s) left incomplete.")
+            total_remaining += len(pending)
+        else:
+            completed, remaining = merge_history_into_incomplete(records, day)
+            total_completed += completed
+            total_remaining += remaining
+            if remaining:
+                print(f"  ⚠️ {remaining} record(s) still incomplete after merge for {day} "
+                      f"(API data missing fields — eligible for --find-spurious/--delete-spurious).")
+            else:
+                print(f"  ✅ {completed} record(s) completed for {day}.")
+
+        time.sleep(1)
+
+    print(f"Completion done. Completed: {total_completed}, still incomplete: {total_remaining}.")
+    return total_completed
+
+def merge_history_into_incomplete(records, day):
+    """Merges fetched history records into the incomplete rows of `day`.
+
+    Fill-only semantics (design §7.6, #104):
+      - only NULL columns are filled (COALESCE) — existing values are never
+        overwritten,
+      - `complete` is recomputed to 'Y' once all EXPECTED_FIELDS are present
+        (this also self-heals stale 'N' flags), and `fetch_timestamp` is
+        updated for rows that became complete.
+    Returns (completed_count, remaining_count) for the day.
+    """
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT device_timestamp FROM inverter_telemetry "
+        "WHERE (complete IS NULL OR complete = 'N') AND date(device_timestamp) = ?",
+        (day,))
+    incomplete = {r[0] for r in cursor.fetchall()}
+
+    fetch_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    for rec in records:
+        ts = rec.get("device_timestamp")
+        if ts not in incomplete:
+            continue
+        data_cols = [c for c in EXPECTED_FIELDS if rec.get(c) is not None]
+        if not data_cols:
+            continue
+        sets = ", ".join(f"{c} = COALESCE({c}, ?)" for c in data_cols)
+        cursor.execute(
+            f"UPDATE inverter_telemetry SET {sets} WHERE device_timestamp = ?",
+            [rec[c] for c in data_cols] + [ts])
+
+    # Recompute the complete flag now that fields are filled.
+    null_check = " AND ".join(f"{c} IS NOT NULL" for c in EXPECTED_FIELDS)
+    cursor.execute(
+        f"UPDATE inverter_telemetry SET complete = 'Y', fetch_timestamp = ? "
+        f"WHERE (complete IS NULL OR complete = 'N') AND date(device_timestamp) = ? "
+        f"AND {null_check}",
+        (fetch_time, day))
+    completed = cursor.rowcount
+
+    cursor.execute(
+        "SELECT COUNT(*) FROM inverter_telemetry "
+        "WHERE (complete IS NULL OR complete = 'N') AND date(device_timestamp) = ?",
+        (day,))
+    remaining = cursor.fetchone()[0]
+
+    conn.commit()
+    conn.close()
+    return completed, remaining
+
 def parse_date(date_str):
     """Parse a date string in multiple formats, returning a datetime at 00:00."""
     formats = [
@@ -1367,6 +1488,9 @@ def main():
                         help="Update column metadata only (metadata step of the -u/--update pass).")
     parser.add_argument("-u", "--update", action="store_true",
                         help="Maintenance pass: refresh data AND update column metadata, detect new columns, and report API/firmware version.")
+    parser.add_argument("-ci", "--complete-incomplete", action="store_true",
+                        help="Re-fetch days with incomplete records (complete='N') and fill their NULL fields "
+                             "from the history API (fill-only merge — existing values are never overwritten).")
     parser.add_argument("--force", action="store_true",
                         help="Override lock file — clear stale or active lock and proceed.")
     parser.add_argument("-db", type=str, default=None,
@@ -1419,6 +1543,10 @@ def main():
                 print(f"Error: {e}")
                 return
             fetch_since(token, since_dt)
+            return
+
+        if args.complete_incomplete:
+            complete_incomplete_records(token)
             return
 
         print(f"Fetching latest telemetry... (gap threshold: {args.gap} min)")
