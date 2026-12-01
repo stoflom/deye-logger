@@ -15,8 +15,8 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 # ==================== CONFIGURATION ====================
-SCRIPT_VERSION = "3.0.0"
-# Major.minor must agree with deye-cloud-design.md (design v3.0)
+SCRIPT_VERSION = "3.1.0"
+# Major.minor must agree with deye-cloud-design.md (design v3.1)
 # Fallback default: database in the same directory as the script
 # SCRIPT_DIR can be overridden via DEYE_SCRIPT_DIR env var (useful for testing)
 SCRIPT_DIR = os.environ.get("DEYE_SCRIPT_DIR", os.path.dirname(os.path.abspath(__file__)))
@@ -170,7 +170,8 @@ FIELD_MAP = {
     "ac_temp": ["AC Temperature"],
     "generator_frequency": ["GeneratorFrequency"],
     "generator_voltage": ["GenVoltage"],
-    "total_generator_production": ["TotalGeneratorProduction"],
+    # Deye renamed this measure point in 2026-10-25 (old name first, #105)
+    "total_generator_production": ["TotalGeneratorProduction", "TotalProductionGenerator"],
     "ac_voltage": ["ACVoltageRUA"],
     "ac_current": ["ACCurrentRUA"],
     "rated_power": ["RatedPower"],
@@ -292,6 +293,7 @@ HISTORY_FIELD_MAP = {
     "GeneratorFrequency": "generator_frequency",
     "GenVoltage": "generator_voltage",
     "TotalGeneratorProduction": "total_generator_production",
+    "TotalProductionGenerator": "total_generator_production",  # rename 2026-10-25 (#105)
     "ACVoltageRUA": "ac_voltage",
     "ACCurrentRUA": "ac_current",
     "RatedPower": "rated_power",
@@ -455,6 +457,20 @@ def populate_column_metadata(token: str, measure_points: list = None) -> bool:
     # Convert flat list to a set for fast lookup
     available_api_fields = set(measure_points)
 
+    # Alias handling (#105, design §5.8/§9.3): when several API codes map to
+    # the same column (a Deye rename), only the code the API currently returns
+    # is stored in column_metadata — the latest alias in map order wins when
+    # several are returned — and if none of the aliases are returned, the
+    # first one in map order (the original name) is kept.
+    codes_by_column = {}
+    for api_code, db_col in HISTORY_FIELD_MAP.items():
+        codes_by_column.setdefault(db_col, []).append(api_code)
+    skip_codes = set()
+    for codes in codes_by_column.values():
+        if len(codes) > 1:
+            preferred = next((c for c in reversed(codes) if c in available_api_fields), codes[0])
+            skip_codes.update(c for c in codes if c != preferred)
+
     # Define sort order for DB columns (matches the DB schema column order)
     column_order = [
         "device_timestamp", "fetch_timestamp", "inverter_sn",  # metadata first
@@ -485,6 +501,8 @@ def populate_column_metadata(token: str, measure_points: list = None) -> bool:
     # Process each known column from HISTORY_FIELD_MAP
     for api_field_code, db_column in sorted(api_to_db.items(),
                                             key=lambda x: column_order.index(x[1]) if x[1] in column_order else 999):
+        if api_field_code in skip_codes:
+            continue  # alias of a column stored under its preferred code
         # Derive display label from field code
         display_label = _field_code_to_label(api_field_code)
 

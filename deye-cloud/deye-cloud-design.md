@@ -565,8 +565,10 @@ columns are preserved even if the API returns fewer fields, and new/unknown API
 field codes are surfaced for review (see §7.2 step 3).
 
 **Alias rule** (§5.8, #105): when several API codes map to the same DB column
-(a rename), `column_metadata` stores the code the API **currently returns**;
-if none of the aliases are returned, the first one in map order is kept.
+(a rename), `column_metadata` stores the code the API **currently returns** —
+when several aliases are returned, the latest one in map order (the most recent
+naming) wins; if none of the aliases are returned, the first one in map order
+(the original name) is kept.
 
 ### 9.4 Field Mapping
 
