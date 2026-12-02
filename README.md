@@ -107,7 +107,7 @@ cd frontend && npm install && cd ..
    | `DEYE_PASSWORD` | **SHA-256 hash** of your DeyeCloud password |
    | `DEYE_INVERTER_SN` | Your inverter serial number |
    | `DEYE_BASE_URL` | API base URL (defaults to `https://eu1-developer.deyecloud.com`) |
-   | `DB_NAME` | Path to SQLite database (relative to script dir; default `../deye_solar_data.db`) |
+   | `DB_NAME` | Path to SQLite database (relative to script dir; default `deye_solar_data.db` in the same dir as the script) |
 
    Compute the password hash:
    ```bash
@@ -136,7 +136,7 @@ python deye-logger.py -db /custom/path/my_solar_data.db  # custom DB
 python deye-logger.py --fetch-since "1 July 2026"
 ```
 
-Supports formats: `YYYY-MM-DD`, `DD Mon YYYY`, `DD MMMM YYYY`, `YYYY/MM/DD`.
+Supports formats: `YYYY-MM-DD` (optionally with time, e.g. `YYYY-MM-DD HH:MM`), `DD Mon YYYY`, `DD MMMM YYYY`, `YYYY/MM/DD`, `DD-MM-YYYY`, `MM/DD/YYYY`.
 
 ### Spurious data management
 
@@ -233,26 +233,30 @@ pm2 restart deye-logger     # start.sh re-bundles the frontend on each start
 
 ### Viewer Features
 
-The viewer supports four view modes, toggled via the **View Toggle** and **Histogram** buttons:
+The viewer supports three major views — **Series**, **Histogram**, **Stats** — each with a
+grid variant, plus a transient **Select** panel for column selection. Toggle between major
+views via the **Series** / **Histogram** / **Stats** buttons (grid variants via the **Grid**
+button):
 
-- **Chart view** — time-series line chart with multiple y-axes (one per unit)
+- **Series** — time-series line chart with multiple y-axes (one per unit)
 - **Data Grid** — sortable, filterable, resizable AG Grid with units in column headers and CSV export
-- **Histogram view** — time-binned bar chart (5/10/15/30/60 min bins) showing averages across a date range
-- **Histogram Grid** — binned data as a sortable AG Grid
-- **Split Histogram** — histogram columns displayed as individual charts for detailed comparison
+- **Histogram** — one time-binned bar chart per selected column (5/10/15/30/60 min bins) showing averages across a date range
+- **Histogram Grid** — binned data as a sortable AG Grid (with CSV export)
+- **Stats** — per-column stat cards (average, max, min, high/low thresholds, avg time above/below threshold) with tooltips
+- **Stats Grid** — the same statistics as a table (rows = measurements, columns = statistics)
 
-Controls in the histogram toolbar:
-- **Bin size** — choose bin width (5/10/15/30/60 minutes)
-- **Day filter** — filter histogram by day of week (All/Sun/Mon/Tue/Wed/Thu/Fri/Sat)
-- **Split/Combine** — toggle split mode for histograms
+Controls in the toolbar:
+- **Bin size** — choose bin width (5/10/15/30/60 minutes); visible in histogram modes
+- **Day filter** — filter by day of week (All/Sun/Mon/Tue/Wed/Thu/Fri/Sat); visible in histogram and stats views
+- **High/Low cutoff** — set the percentile used for the high/low thresholds (default 95%/5%); visible in the stats view
 
 Additional features:
-- **Date navigation** — ‹/› arrows and date picker with range selection
-- **Column selection** — toggle columns on/off, persisted in localStorage ("Save as Default")
-- **Summary cards** — dynamic max/average value cards with units (e.g. `1245.6 W`, `85 %`)
+- **Date navigation** — ‹/› arrows, a Today button, and From/To date inputs with range selection
+- **Column selection** — toggle columns on/off via the Select panel (transient), persisted in localStorage ("Save as Default")
+- **Summary cards** — per-column Max/Latest value cards with units (e.g. `1245.6 W`, `85 %`), persisted in localStorage (Latest available when today is selected)
 - **Version badge** — shows frontend and backend versions
-- **Refresh button** — triggers `deye-logger.py` to fetch latest telemetry then reloads
-- **URL-stateful** — all views are bookmarkable via URL parameters (`view`, `date`, `from`, `to`, `binSize`, `split`, `dayFilter`)
+- **Refresh button** — triggers a background `deye-logger.py` run to fetch latest telemetry, then reloads the view
+- **URL-stateful** — all data views are bookmarkable via URL parameters (`view`, `date`, `from`, `to`, `binSize`, `dayFilter`, `highCutoff`, `lowCutoff`)
 
 ### Server Options
 
