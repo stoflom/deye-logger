@@ -282,7 +282,7 @@ echo "Test Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
 echo "=============================================="
 
 # Cleanup
-rm -f "$LOCK_FILE" "$TEST_DIR/test_lock_*.py"
+rm -f "$LOCK_FILE" "$TEST_DIR"/test_lock_*.py
 
 if [ $TESTS_FAILED -gt 0 ]; then
     exit 1
