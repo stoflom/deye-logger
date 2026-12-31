@@ -48,6 +48,14 @@ body {
   gap: 8px;
 }
 
+/* Title-row right group (v9.6, #110): major-view buttons + About button.
+   The wider gap separates the About button from the view selectors. */
+.header-top-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
 .header h1 {
   font-size: 22px;
   font-weight: 700;
