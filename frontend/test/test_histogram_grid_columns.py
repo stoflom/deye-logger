@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify the histogram grid avg/min/max columns
 (frontend-design.md v8.3, §10.2.2 — #95).

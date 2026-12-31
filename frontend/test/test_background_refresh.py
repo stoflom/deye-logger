@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test the background database refresh behaviour (frontend v8.0, design §10.3, #89).
 

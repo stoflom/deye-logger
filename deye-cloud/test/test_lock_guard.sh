@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 set -euo pipefail
 
 # Test scripts directory (this directory, e.g. deye-cloud/test/)

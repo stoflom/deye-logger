@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Measure-point rename / alias tests for deye-logger.py (design §12.5, #105).
 
 Self-contained: sets dummy credentials, uses a temporary database, and never

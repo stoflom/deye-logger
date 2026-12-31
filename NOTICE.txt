@@ -1,0 +1,9 @@
+Copyright 2026 C Lombard
+
+This software is distributed free of charge, "AS IS", without any guarantee
+of usefulness, reliability, or fitness for a particular purpose, and without
+liability to the original author (C Lombard) to the maximum extent permitted
+by applicable law.
+
+Modified versions must clearly indicate that changes were made and must not
+misrepresent the modified software as the original release by C Lombard.

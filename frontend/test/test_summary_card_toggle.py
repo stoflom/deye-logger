@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify the summary cards Max/Latest toggle
 (frontend-design.md v9.0, §17 — issue #99).

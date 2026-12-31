@@ -31,6 +31,10 @@ frontend/test/screenshots/
 
 # Miscelaneous
 *.txt
+!LICENCE.txt
+!NOTICE.txt
+!ABOUT.txt
+!SPDX.txt
 *.log
 *.saved
 *.orig

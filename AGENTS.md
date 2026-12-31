@@ -30,6 +30,17 @@ Each application has a **version number** consisting of `major.minor.subminor`:
 - **Major** and **minor** always correspond to the design document's version (`major.minor`).
 - **Subminor** is used for bug fixes and small changes that do not require modification of the design document.
 
+## Licensing
+
+- This project is licensed under the **Apache License 2.0** (see `LICENCE.txt`), the same
+  licensing scheme employed by the `whot` project. `NOTICE.txt` and `ABOUT.txt` carry the
+  copyright and warranty disclaimer; `SPDX.txt` holds the canonical header.
+- Every new source or script file must start with the licence header from `SPDX.txt` — the
+  copyright line and the `SPDX-License-Identifier: Apache-2.0` line — in the language's own
+  comment syntax (`//` for TS/TSX/JS/CJS, `#` for Python and shell, `/* */` for CSS,
+  `<!-- -->` for HTML). A shebang line, where present, stays first; the header precedes the
+  file's own description block.
+
 ## Thinking
 
 - Do not loop

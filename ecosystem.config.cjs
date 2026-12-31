@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * pm2 process definition for deye-logger (production, e.g. fedora-nuc).
  *

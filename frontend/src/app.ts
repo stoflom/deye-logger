@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // ============================================================
 // NOTE: All changes MUST conform to frontend/frontend-design.md.
 // Changes to the design document must be approved before implementation.

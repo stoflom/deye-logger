@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """Robustness & text-capture tests for deye-logger.py (design §12.3).
 
 Self-contained: sets dummy credentials, uses a temporary database, and never
