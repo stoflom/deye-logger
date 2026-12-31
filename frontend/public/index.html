@@ -1,3 +1,6 @@
+<!-- Copyright 2026 C Lombard -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -95,6 +98,9 @@
           </select>
         </div>
       </div>
+
+      <!-- About dialog trigger — always visible in every view (v9.5, #110) -->
+      <button class="btn-view" id="about-btn" title="About — licence and copyright">ℹ About</button>
     </div>
   </div>
 
@@ -179,6 +185,31 @@
     <!-- Stats view — grid of per-column stat cards -->
     <div id="stats-view" class="content-panel stats-view"></div>
 
+  </div>
+
+  <!-- ============================================================
+       ABOUT DIALOG — modal overlay (v9.5, #110)
+       Independent of the setView panel mutual exclusion: opened on
+       top of any view, dismissed by Close / Escape / backdrop click.
+       ============================================================ -->
+  <div id="about-view" class="content-panel about-overlay">
+    <div class="about-content">
+      <h2>ℹ️ About — Deye Logger Viewer</h2>
+      <p class="about-copyright">Copyright © 2026 C Lombard</p>
+      <p class="about-licence-summary">
+        Licensed under the Apache License, Version 2.0.
+        This software is provided free of charge, "AS IS", without warranty
+        or guarantee of any kind — including its usefulness, accuracy, or
+        fitness for any purpose. To the fullest extent permitted by law,
+        the author shall not be liable for any damages arising from the use
+        or inability to use this software.
+      </p>
+      <div class="about-actions">
+        <button id="about-licence-btn" title="Show or hide the full Apache-2.0 licence text">Show full licence text</button>
+        <button id="about-close-btn" title="Close the About dialog">Close</button>
+      </div>
+      <pre id="about-licence-text" style="display:none"></pre>
+    </div>
   </div>
 
   <script type="module" src="/app.js"></script>

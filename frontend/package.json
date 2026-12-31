@@ -5,8 +5,8 @@
   "main": "index.js",
   "scripts": {
     "lint": "tsc --project tsconfig.json --noEmit --pretty",
-    "build": "esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020",
-    "dev": "esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020 --watch"
+    "build": "esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020 --loader:.txt=text",
+    "dev": "esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020 --loader:.txt=text --watch"
   },
   "repository": {
     "type": "git",
@@ -14,7 +14,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "Apache-2.0",
   "bugs": {
     "url": "https://github.com/stoflom/deye-logger/issues"
   },

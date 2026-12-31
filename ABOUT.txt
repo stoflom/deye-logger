@@ -1,0 +1,6 @@
+Copyright © 2026 C Lombard <https://github.com/stoflom/deye-logger>
+
+This software is provided free of charge, "AS IS", without warranty or guarantee of any kind—including its usefulness, accuracy, or fitness for any purpose.
+To the fullest extent permitted by law, C Lombard shall not be liable for any direct, indirect, incidental, or consequential damages, data loss, or harm arising from the use or inability to use this software. You use this software entirely at your own risk.
+
+Licensed under the Apache License, Version 2.0  <http://www.apache.org/licenses/LICENSE-2.0>. Anyone is free to clone, modify, and redistribute this software under the terms of that license.

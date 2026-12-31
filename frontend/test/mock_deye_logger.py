@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Mock of deye-cloud/deye-logger.py for frontend background-refresh tests (#89).
 

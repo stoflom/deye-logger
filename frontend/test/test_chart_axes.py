@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify full-range chart axes (frontend-design.md §15.8, #85, #88).
 

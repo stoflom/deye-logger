@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify the Series chart renders RAW data (frontend-design.md
 §15.8, #88 — supersedes the v7.2 bucket flooring of #85).

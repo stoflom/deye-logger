@@ -89,7 +89,7 @@ fi
 # ── Always build frontend ─────────────────────────────────────────
 echo "Building..."
 cd "$SCRIPT_DIR/../frontend"
-npx esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020
+npx esbuild src/app.ts --bundle --outfile=public/app.js --format=esm --target=es2020 --loader:.txt=text
 cd "$SCRIPT_DIR"
 
 # ── Kill any existing instance ────────────────────────────────────

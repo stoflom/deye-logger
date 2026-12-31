@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify the histogram per-bin value range rendering
 (frontend-design.md v7.1, §9.2/§10.2.1 — #82/#83).

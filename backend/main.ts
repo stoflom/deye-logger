@@ -1,4 +1,7 @@
 #!/usr/bin/env -S deno run -A
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 
 const BACKEND_VERSION = "4.5.0";
 

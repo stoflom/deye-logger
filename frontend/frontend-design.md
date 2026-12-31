@@ -1,6 +1,6 @@
 # Frontend Design Document — Deye Logger Viewer
 
-> **Status:** v9.4
+> **Status:** v9.5
 > **Scope:** Single-page application, vanilla TS + Chart.js + AG Grid
 
 > **Software Versioning scheme:** Frontend version is `major.minor.sub-minor` in file src/app.ts .
@@ -52,6 +52,7 @@ The application is a single-page app with three vertical regions:
 | `stats-view.ts` | Stats view renderer — stat cards (§16.1) and stats-grid table (§16.6), CSS tooltips (§16.2) |
 | `navigation.ts` | Date navigation (prev/next/today/date-picker) |
 | `columns.ts` | Column selection panel, checkbox rendering |
+| `about.ts` | About dialog — licence/copyright modal with full-text toggle (§18, v9.5 — #110) |
 | `index.html` | DOM skeleton |
 | `style.css` | All styling (stat cards, stats grid table, CSS tooltips) |
 
@@ -104,6 +105,7 @@ The title bar consists of **two rows**, each of which **wraps into additional li
 | Grid button (utility) | `#view-toggle` | `📋 Grid` — opens the data grid for the currently-selected view (chart→grid, histogram→histogram-grid, stats→stats-grid). In grid views reads **`Back`** (blue, `.active`) and returns automatically to the view that opened the grid |
 | Columns button (utility) | `#columns-toggle` | `☰ Select` — opens the column selection panel. While the panel is open reads **`Back`**; closing returns to the view that opened it |
 | CSV export | `#export-btn` | `⬇ Download (CSV)` — export current grid as CSV (visible in grid views only) |
+| About button | `#about-btn` | `ℹ About` — opens the About dialog (licence + copyright, §18). Always visible in every view (v9.5 — #110) |
 | Bin size | `#bin-size-select` | Histogram bin size dropdown: `5` / `10` / `15` / `30` / `60` (hidden in non-histogram modes) |
 | Day filter | `#day-filter-select` | Day-of-week dropdown: `All` / `Sun` / `Mon` / `Tue` / `Wed` / `Thu` / `Fri` / `Sat`. Visible in histogram modes, the Stats view **and their grid views**; limits histogram bins or statistics calculations to that weekday |
 | High cutoff | `#high-cutoff-select` | Stats high-threshold cutoff dropdown: `50` / `75` / `90` / `95` / `99` (default `95`); ordinary units: threshold = `max − (100−x)%` of the observed max–min range, %-unit columns: `x%` directly (backend design §2.7); visible only in the Stats views |
@@ -211,6 +213,7 @@ These actions produce a side effect but **do not change URL history state**. The
 | Action | Element | Behavior |
 | -------- | --------- | ---------- |
 | **CSV Export** | `#export-btn` | Calls `gridApi.exportDataAsCsv()`. Browser download only. |
+| **About dialog** | `#about-btn` | Opens the modal About dialog (§18) — copyright + Apache-2.0 notice with a toggle for the full licence text. Transient overlay; not in URL history (v9.5 — #110) |
 | **Close error** | Button in error-view | Calls `history.back()` to restore previous page. |
 | **Column selection** | Checkboxes in `#columns-view` | Updates `state.selectedColumns`, persists to `localStorage`. Not in URL. |
 | **Save as Default** | Button in columns-view | Persists current column set to `localStorage`. |
@@ -239,6 +242,8 @@ Below the title bar and state bar, **exactly one panel is visible at any time**.
 | **Stats grid view** | `#stats-view` (same panel, table layout) | `setView("stats-grid")` | Yes |
 
 **Invariant:** At any moment, exactly one of `{ waiting, error, info, columns, chart, grid, histogram, histogram-grid, stats }` is visible (`stats-grid` reuses the `stats` panel). `setView` enforces this.
+
+The **About dialog** (§18, v9.5 — #110) is *not* a member of this mutual-exclusion set: it is an independent modal overlay (like a browser dialog) that can be opened on top of any visible panel and does not interact with `setView` or URL history.
 
 ---
 
@@ -622,6 +627,11 @@ other modules → shared.ts + dom-refs.ts
 | `highCutoffSelect` | `#high-cutoff-select` | Stats high-threshold cutoff dropdown (stats view only) |
 | `lowCutoffSelect` | `#low-cutoff-select` | Stats low-threshold cutoff dropdown (stats view only) |
 | `statsBtn` | `#stats-btn` | Stats view toggle button |
+| `aboutBtn` | `#about-btn` | About dialog button (v9.5 — #110) |
+| `aboutViewPanel` | `#about-view` | About dialog modal overlay (v9.5 — #110) |
+| `aboutCloseBtn` | `#about-close-btn` | About dialog Close button (v9.5 — #110) |
+| `aboutLicenceBtn` | `#about-licence-btn` | About dialog full-licence-text toggle (v9.5 — #110) |
+| `aboutLicenceTextEl` | `#about-licence-text` | About dialog full licence text container (v9.5 — #110) |
 | `rowCountEl` | `#row-count` | Row/metric count display |
 | `viewLabelEl` | `#view-label` | Current view name display |
 | `rangeDaysEl` | `#range-days` | Selected range data-span interval display (always visible; v8.2 — #94) |
@@ -673,6 +683,7 @@ Every button in the title bar is documented with its text, visibility, toggle/ac
 | Grid (utility) | `viewToggleBtn` | `📋 Grid` (major views, grey) / `Back` (grid views, blue `.active`) | Always | Action (open grid for current view / auto-return) | `appState.activeView` | `appState.activeView` (URL) | URL-stateful (via `view`) |
 | Columns (utility) | `columnsToggleBtn` | `☰ Select` (closed) / `Back` (open) | Always | Toggle (open↔close columns-view) | — | Controls columns-view visibility (opening pushes history entry) | Stateless (columns persist to localStorage) |
 | CSV Export | `exportCsvBtn` | `⬇ Download (CSV)` | Grid views only | Stateless action | `appState.rawDataGridApi` or `histogramGridApi` | — | Stateless action |
+| About | `aboutBtn` | `ℹ About` | Always | Stateless action (open modal) | — | Opens `#about-view` overlay (§18) | Stateless (no URL/history state) (v9.5 — #110) |
 | Bin Size | `binSizeSelect` | `5` / `10` / `15` / `30` / `60` | Histogram mode (in title bar) | Stateless action (triggers re-render) | Current selection | URL `?binSize=N` | URL-stateful (via `binSize`) |
 | Day Filter | `dayFilterSelect` | `All` / `Sun` / `Mon` / `Tue` / `Wed` / `Thu` / `Fri` / `Sat` | Histogram mode **and** stats view (in title bar) | Stateless action (triggers re-render) | Current selection | URL `?dayFilter=X` | URL-stateful (via `dayFilter`) |
 | High Cutoff | `highCutoffSelect` | `50` / `75` / `90` / `95` / `99` (default `95`) | Stats view only (in title bar) | Stateless action (triggers re-render) | Current selection | URL `?highCutoff=N` | URL-stateful (via `highCutoff`) |
@@ -1529,12 +1540,77 @@ the user also wants the **latest** reading without waiting for a peak.
 
 ---
 
-## 18. Change Management
+## 18. About Dialog (#110, v9.5)
+
+### 18.1 Motivation
+
+The project is licensed under the **Apache License 2.0** (licensing scheme #109,
+see `LICENCE.txt`, `NOTICE.txt`, `ABOUT.txt`, `SPDX.txt` at the repo root).
+Users must be able to inspect the licence and copyright from within the app.
+
+### 18.2 Trigger
+
+A new **About** button (`#about-btn`, label `ℹ About`, grey utility style —
+`.btn-view`) sits at the end of the title-bar controls row. It is **always
+visible and enabled in every view** (including grid and Select views, where
+the major-view buttons are hidden). It is a stateless action (§4): it does
+not route through `setView`, does not read or write URL/history state, and
+does not disable any other controls.
+
+### 18.3 Dialog content
+
+Clicking `#about-btn` opens `#about-view` — a modal overlay styled like the
+error view (fixed, dimmed backdrop `rgba(0,0,0,0.5)`, centred white card,
+`z-index` above the content panels). The card shows:
+
+| Element | ID | Content |
+| ------- | ---- | ------- |
+| Heading | — | `ℹ️ About — Deye Logger Viewer` |
+| Copyright | `.about-copyright` | `Copyright © 2026 C Lombard` |
+| Licence summary | `.about-licence-summary` | `Licensed under the Apache License, Version 2.0` + the "AS IS", no-warranty disclaimer (wording per `ABOUT.txt`/`NOTICE.txt`) |
+| Full-text toggle | `#about-licence-btn` | `Show full licence text` ↔ `Hide full licence text` |
+| Full licence text | `#about-licence-text` | `<pre>` block, hidden until toggled; scrollable (`max-height`, `overflow-y: auto`); populated with the **complete `LICENCE.txt`** |
+| Close | `#about-close-btn` | `Close` |
+
+The full licence text is **inlined at build time**: `src/about.ts` imports the
+repo-root `LICENCE.txt` via the esbuild text loader
+(`--loader:.txt=text`, added to the esbuild commands in `package.json` and
+`backend/start.sh`), with a `*.txt` module declaration in
+`src/types.d.ts`. There is a single source of truth (the root `LICENCE.txt`)
+and no runtime fetch or server route.
+
+### 18.4 Dismissal
+
+The dialog closes via **any** of:
+
+- the **Close** button (`#about-close-btn`),
+- the **Escape** key (while the dialog is open),
+- a **click on the backdrop** outside the card (click target is the overlay
+  itself, not a child).
+
+Closing resets the full-text toggle to its hidden state (`Show full licence
+text`) so the next open starts from the summary view.
+
+### 18.5 Implementation
+
+- New module `src/about.ts` (header per `SPDX.txt`): `wireAboutDialog()`
+  binds the button, Close, toggle, backdrop and Escape handlers; exports
+  `openAbout()` / `closeAbout()`.
+- DOM references live in `dom-refs.ts` (§8.4).
+- `app.ts` imports and calls `wireAboutDialog()` next to
+  `wireDateNavigation()`; `FRONTEND_VERSION` → 9.5.0.
+- The dialog is independent of the §5 panel mutual exclusion and of
+  `setView()`; opening it does not re-render or disturb the current view.
+
+---
+
+## 19. Change Management
 
 This section tracks changes to the design document itself. Every modification to this document must be recorded below.
 
 | Version | Date | Section Changed | Description |
 |---------|------|----------------|-------------|
+| 9.5 | 2026-12-31 | §1.1, §2.1, §4, §5, §8.4, §9.3, new §18 (Change Management → §19) | About dialog (#110): new `ℹ About` button (`#about-btn`, always visible, stateless) in the title-bar controls row opens the `#about-view` modal overlay showing `Copyright © 2026 C Lombard`, the Apache-2.0 licence summary and a `Show/Hide full licence text` toggle revealing the complete `LICENCE.txt` (inlined at build time via the esbuild text loader); dismissed by Close button, Escape or backdrop click; new `src/about.ts` module + `src/types.d.ts`; `FRONTEND_VERSION` → 9.5.0 |
 | 3.0 | 2026-08-26 | §1–§16, new | New Stats view — per-column stat cards (mean, max/min + first occurrence, high/low average daily durations) computed by new backend `GET /api/stats`; new `#stats-btn`, `#high-cutoff-select`, `#low-cutoff-select` controls; day filter now shared with stats view; status bar always shows selected-range day count (`#range-days`); CSS tooltips on all stat cards; new `stats` view mode in setView/URL state |
 | 3.1 | 2026-08-26 | §16.1, §16.5 | Stat cards get a per-measurement accent color (`--stat-accent`: 3px top border + header text) using a shared `CHART_PALETTE` moved to `shared.ts` so stats and chart colors match; cutoff abbreviation in card sub-lines changes from `(95th pct)` to `(95%)` (#55) |
 | 3.2 | 2026-08-26 | §16.2 | High/low row tooltips echo the response `method` field: percentage-unit columns (e.g. SOC) use the direct data percentile as threshold instead of `mean ± z·σ` (backend design v3.1, #56) |

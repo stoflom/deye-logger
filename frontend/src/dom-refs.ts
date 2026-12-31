@@ -1,3 +1,6 @@
+// Copyright 2026 C Lombard
+// SPDX-License-Identifier: Apache-2.0
+
 // ============================================================
 // NOTE: All changes MUST conform to frontend/frontend-design.md.
 // Changes to the design document must be approved before implementation.
@@ -35,6 +38,13 @@ export const chartBtn = getRequiredEl<HTMLButtonElement>("chart-btn", "#chart-bt
 export const histogramToggleBtn = getRequiredEl<HTMLButtonElement>("histogram-btn", "#histogram-btn");
 export const statsBtn = getRequiredEl<HTMLButtonElement>("stats-btn", "#stats-btn");
 export const exportCsvBtn = getRequiredEl<HTMLButtonElement>("export-btn", "#export-btn");
+
+// --- About dialog (v9.5 — #110, design §18) ---
+export const aboutBtn = getRequiredEl<HTMLButtonElement>("about-btn", "#about-btn");
+export const aboutViewPanel = getRequiredEl<HTMLElement>("about-view", "#about-view");
+export const aboutCloseBtn = getRequiredEl<HTMLButtonElement>("about-close-btn", "#about-close-btn");
+export const aboutLicenceBtn = getRequiredEl<HTMLButtonElement>("about-licence-btn", "#about-licence-btn");
+export const aboutLicenceTextEl = getRequiredEl<HTMLPreElement>("about-licence-text", "#about-licence-text");
 export const binSizeSelect = getRequiredEl<HTMLSelectElement>("bin-size-select", "#bin-size-select");
 export const dayFilterSelect = getRequiredEl<HTMLSelectElement>("day-filter-select", "#day-filter-select");
 export const highCutoffSelect = getRequiredEl<HTMLSelectElement>("high-cutoff-select", "#high-cutoff-select");

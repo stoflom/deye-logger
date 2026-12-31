@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright 2026 C Lombard
+# SPDX-License-Identifier: Apache-2.0
+
 """
 Test script to verify all-zero columns are still carded and plotted
 (frontend-design.md v8.1 §15.2, backend-design.md v4.4, #90).
