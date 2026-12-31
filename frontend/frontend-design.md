@@ -1,6 +1,6 @@
 # Frontend Design Document — Deye Logger Viewer
 
-> **Status:** v9.5
+> **Status:** v9.6
 > **Scope:** Single-page application, vanilla TS + Chart.js + AG Grid
 
 > **Software Versioning scheme:** Frontend version is `major.minor.sub-minor` in file src/app.ts .
@@ -68,7 +68,7 @@ These objects are **always rendered and visible** regardless of the current view
 
 The title bar consists of **two rows**, each of which **wraps into additional lines** automatically when horizontal space runs out (CSS `flex-wrap: wrap`). The title bar grows vertically as needed to accommodate wrapped lines, pushing the rest of the page content down. This is different from a fixed-height title bar — the title bar height is **dynamic**.
 
-1. **Title row (`.header-top`)** — the app title `<h1>` on the left, and the three **major-view buttons** (`📈 Series`, `📊 Histogram`, `📈 Stats`) on the **top right, on the same line as the logo** (v7.0 — #84). When the viewport is too narrow, the title row wraps: the button group drops below the title.
+1. **Title row (`.header-top`)** — the app title `<h1>` on the left, and on the **top right, on the same line as the logo** (v7.0 — #84) a right-aligned group (`.header-top-right`, v9.6 — #110) containing the three **major-view buttons** (`📈 Series`, `📊 Histogram`, `📈 Stats`) followed by the **About button** (`ℹ About`, §18) in the **right corner**, separated from the view buttons by a wider gap (24 px). When the viewport is too narrow, the title row wraps: the button group drops below the title.
 2. **Controls row (`.controls`)** — all other buttons and controls in a single horizontal area: date inputs + `‹`/`›`/`Today`, `↻ Refresh`, `☰ Select`, `📋 Grid`, `⬇ Download (CSV)`, histogram `Bin size`, `Day` day-of-week selector, stats `High`/`Low` cutoffs. When space runs out, the controls row wraps into additional rows.
 
 **Compact buttons:** the title-bar buttons (`.btn-view`, `.btn-export`, `.columns-toggle`) use compact horizontal padding (`8px 10px`) to save width; button labels are short (`Series`, `Histogram`, `Stats`, `Grid`, `Select`, `Back`) with tooltips providing the full description.
@@ -105,7 +105,7 @@ The title bar consists of **two rows**, each of which **wraps into additional li
 | Grid button (utility) | `#view-toggle` | `📋 Grid` — opens the data grid for the currently-selected view (chart→grid, histogram→histogram-grid, stats→stats-grid). In grid views reads **`Back`** (blue, `.active`) and returns automatically to the view that opened the grid |
 | Columns button (utility) | `#columns-toggle` | `☰ Select` — opens the column selection panel. While the panel is open reads **`Back`**; closing returns to the view that opened it |
 | CSV export | `#export-btn` | `⬇ Download (CSV)` — export current grid as CSV (visible in grid views only) |
-| About button | `#about-btn` | `ℹ About` — opens the About dialog (licence + copyright, §18). Always visible in every view (v9.5 — #110) |
+| About button | `#about-btn` | `ℹ About` — opens the About dialog (licence + copyright, §18). In the **title row's right corner** (`.header-top-right`, v9.6 — #110), right of the major-view buttons with a wider gap; always visible and enabled in every view (v9.5 — #110) |
 | Bin size | `#bin-size-select` | Histogram bin size dropdown: `5` / `10` / `15` / `30` / `60` (hidden in non-histogram modes) |
 | Day filter | `#day-filter-select` | Day-of-week dropdown: `All` / `Sun` / `Mon` / `Tue` / `Wed` / `Thu` / `Fri` / `Sat`. Visible in histogram modes, the Stats view **and their grid views**; limits histogram bins or statistics calculations to that weekday |
 | High cutoff | `#high-cutoff-select` | Stats high-threshold cutoff dropdown: `50` / `75` / `90` / `95` / `99` (default `95`); ordinary units: threshold = `max − (100−x)%` of the observed max–min range, %-unit columns: `x%` directly (backend design §2.7); visible only in the Stats views |
@@ -1551,11 +1551,15 @@ Users must be able to inspect the licence and copyright from within the app.
 ### 18.2 Trigger
 
 A new **About** button (`#about-btn`, label `ℹ About`, grey utility style —
-`.btn-view`) sits at the end of the title-bar controls row. It is **always
-visible and enabled in every view** (including grid and Select views, where
-the major-view buttons are hidden). It is a stateless action (§4): it does
-not route through `setView`, does not read or write URL/history state, and
-does not disable any other controls.
+`.btn-view`) sits in the **title row's right corner** (v9.6 — #110): the
+`.header-top` row's right side is a `.header-top-right` flex group holding
+the `.major-view-buttons` container first and `#about-btn` last, separated
+by a **wider gap (24 px)** so the About button reads as distinct from the
+three view selectors. It is **always visible and enabled in every view**
+(including grid and Select views, where the individual major-view buttons
+are hidden — the container and the About button stay). It is a stateless
+action (§4): it does not route through `setView`, does not read or write
+URL/history state, and does not disable any other controls.
 
 ### 18.3 Dialog content
 
@@ -1598,7 +1602,8 @@ text`) so the next open starts from the summary view.
   `openAbout()` / `closeAbout()`.
 - DOM references live in `dom-refs.ts` (§8.4).
 - `app.ts` imports and calls `wireAboutDialog()` next to
-  `wireDateNavigation()`; `FRONTEND_VERSION` → 9.5.0.
+  `wireDateNavigation()`; `FRONTEND_VERSION` → 9.5.0 (button placement
+  moved to the title row in v9.6 — #110).
 - The dialog is independent of the §5 panel mutual exclusion and of
   `setView()`; opening it does not re-render or disturb the current view.
 
@@ -1610,6 +1615,7 @@ This section tracks changes to the design document itself. Every modification to
 
 | Version | Date | Section Changed | Description |
 |---------|------|----------------|-------------|
+| 9.6 | 2026-12-31 | §2.1, §18.2, §18.5 | About button placement (#110): moved from the end of the controls row to the **title row's right corner** — `.header-top`'s right side becomes a `.header-top-right` flex group (`.major-view-buttons` + `#about-btn`) with a wider 24 px gap between the view selectors and the About button; behaviour unchanged (always visible/enabled, stateless); `FRONTEND_VERSION` → 9.6.0 |
 | 9.5 | 2026-12-31 | §1.1, §2.1, §4, §5, §8.4, §9.3, new §18 (Change Management → §19) | About dialog (#110): new `ℹ About` button (`#about-btn`, always visible, stateless) in the title-bar controls row opens the `#about-view` modal overlay showing `Copyright © 2026 C Lombard`, the Apache-2.0 licence summary and a `Show/Hide full licence text` toggle revealing the complete `LICENCE.txt` (inlined at build time via the esbuild text loader); dismissed by Close button, Escape or backdrop click; new `src/about.ts` module + `src/types.d.ts`; `FRONTEND_VERSION` → 9.5.0 |
 | 3.0 | 2026-08-26 | §1–§16, new | New Stats view — per-column stat cards (mean, max/min + first occurrence, high/low average daily durations) computed by new backend `GET /api/stats`; new `#stats-btn`, `#high-cutoff-select`, `#low-cutoff-select` controls; day filter now shared with stats view; status bar always shows selected-range day count (`#range-days`); CSS tooltips on all stat cards; new `stats` view mode in setView/URL state |
 | 3.1 | 2026-08-26 | §16.1, §16.5 | Stat cards get a per-measurement accent color (`--stat-accent`: 3px top border + header text) using a shared `CHART_PALETTE` moved to `shared.ts` so stats and chart colors match; cutoff abbreviation in card sub-lines changes from `(95th pct)` to `(95%)` (#55) |
