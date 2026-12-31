@@ -438,6 +438,87 @@ body {
   white-space: pre-wrap;
 }
 
+/* ============================================================
+   ABOUT DIALOG — modal overlay (v9.5, #110)
+   Independent of the setView panel mutual exclusion; visibility
+   is toggled with the .visible class like the other panels.
+   ============================================================ */
+#about-view {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1100;
+  align-items: center;
+  justify-content: center;
+}
+
+.about-content {
+  background: white;
+  border-radius: 12px;
+  padding: 32px;
+  max-width: 640px;
+  width: 90%;
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.about-content h2 {
+  font-size: 20px;
+  margin-bottom: 4px;
+}
+
+.about-copyright {
+  color: #2d3748;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.about-licence-summary {
+  color: #4a5568;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.about-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.about-actions button {
+  padding: 8px 16px;
+  border: 1px solid #cbd5e0;
+  border-radius: 8px;
+  background: #edf2f7;
+  color: #2d3748;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.about-actions button:hover {
+  background: #e2e8f0;
+}
+
+#about-licence-text {
+  background: #f7fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  max-height: 40vh;
+  margin: 0;
+}
+
 #error-close-btn {
   align-self: flex-end;
   padding: 8px 24px;

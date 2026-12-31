@@ -9,7 +9,7 @@
 /// <reference lib="dom" />
 
 // major.minor must agree with the design doc version (frontend-design.md **Status**)
-export const FRONTEND_VERSION = "9.4.0";
+export const FRONTEND_VERSION = "9.5.0";
 
 import { ModuleRegistry } from "ag-grid-community";
 import { CsvExportModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule, DateFilterModule } from "ag-grid-community";
@@ -75,6 +75,7 @@ import { renderHistogramCharts, histogramMaxAverageValues, fetchHistogramData, h
 import { renderStatsView } from "./stats-view";
 import { renderColumnCheckboxes } from "./columns";
 import { wireDateNavigation } from "./navigation";
+import { wireAboutDialog } from "./about"; // v9.5 — #110 (design §18)
 
 // ------------------------------------------------------------------
 // setView options
@@ -684,6 +685,7 @@ window.addEventListener("popstate", () => {
 // Wire date navigation and column toggle
 // ------------------------------------------------------------------
 wireDateNavigation(() => setView(appState.activeView));
+wireAboutDialog(); // v9.5 — #110: About dialog (design §18) — stateless, independent of setView
 
 // ------------------------------------------------------------------
 // Initialization
