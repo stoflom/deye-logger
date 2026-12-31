@@ -22,11 +22,16 @@
     <!-- Title row — logo (left) + major-view buttons (top right); wraps on narrow viewports -->
     <div class="header-top">
       <h1>☀️ <span>Deye</span> Logger Viewer</h1>
-      <!-- Major views (blue) — active view's button is disabled (grey); hidden in grid and Select views -->
-      <div class="major-view-buttons">
-        <button class="btn-view btn-major" id="chart-btn" title="Show the time-series line chart">📈 Series</button>
-        <button class="btn-view btn-major" id="histogram-btn" title="Show binned average histogram">📊 Histogram</button>
-        <button class="btn-view btn-major" id="stats-btn" title="Show per-column statistics for the selected range">📈 Stats</button>
+      <!-- Right group (v9.6, #110): major views + About button in the corner -->
+      <div class="header-top-right">
+        <!-- Major views (blue) — active view's button is disabled (grey); hidden in grid and Select views -->
+        <div class="major-view-buttons">
+          <button class="btn-view btn-major" id="chart-btn" title="Show the time-series line chart">📈 Series</button>
+          <button class="btn-view btn-major" id="histogram-btn" title="Show binned average histogram">📊 Histogram</button>
+          <button class="btn-view btn-major" id="stats-btn" title="Show per-column statistics for the selected range">📈 Stats</button>
+        </div>
+        <!-- About dialog trigger — title-row right corner; always visible in every view (v9.5/v9.6, #110) -->
+        <button class="btn-view" id="about-btn" title="About — licence and copyright">ℹ About</button>
       </div>
     </div>
     <div class="controls">
@@ -99,8 +104,6 @@
         </div>
       </div>
 
-      <!-- About dialog trigger — always visible in every view (v9.5, #110) -->
-      <button class="btn-view" id="about-btn" title="About — licence and copyright">ℹ About</button>
     </div>
   </div>
 

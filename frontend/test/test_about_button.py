@@ -21,7 +21,8 @@ Covers:
   - Clicking inside the card does NOT dismiss
   - The dialog is stateless: opening/closing does not change the URL or
     the visible content panel (design §18.2, §18.5)
-  - Version badge shows FE 9.5.0
+  - Button placement: title-row right corner (.header-top-right, v9.6)
+  - Version badge shows FE 9.6.0
 
 Usage:
   python3 test_about_button.py
@@ -195,10 +196,31 @@ def main():
             f"chart panel still the visible content panel (before={panel_before}, after={panel_after})",
         )
 
-        # ── Test 9: version badge ────────────────────────────────────
-        print("\n[Test 9] Version badge")
+        # ── Test 9: placement — title row, right corner (v9.6) ──────
+        print("\n[Test 9] Button placement (title row, right corner)")
+        placement = tester.driver.execute_script(
+            "const btn = document.getElementById('about-btn');"
+            "const group = btn.closest('.header-top-right');"
+            "const headerTop = btn.closest('.header-top');"
+            "const major = group ? group.querySelector('.major-view-buttons') : null;"
+            "return {"
+            "  inHeaderTop: !!headerTop,"
+            "  inRightGroup: !!group,"
+            "  groupHasMajor: !!major,"
+            "  gap: group ? getComputedStyle(group).columnGap : null,"
+            "  btnIsLast: group ? group.lastElementChild === btn : false,"
+            "};"
+        )
+        t.check(placement["inHeaderTop"], "About button is in the title row (.header-top)")
+        t.check(placement["inRightGroup"], "About button is in the .header-top-right group")
+        t.check(placement["groupHasMajor"], "the group also holds the major-view buttons")
+        t.check(placement["btnIsLast"], "About button is the right-most element of the group")
+        t.check(placement["gap"] == "24px", f"wider gap between view selectors and About (got '{placement['gap']}')")
+
+        # ── Test 10: version badge ──────────────────────────────────
+        print("\n[Test 10] Version badge")
         badge = tester.find_element(By.ID, "version-badge").text
-        t.check("FE 9.5.0" in badge, f"version badge shows FE 9.5.0 (got '{badge}')")
+        t.check("FE 9.6.0" in badge, f"version badge shows FE 9.6.0 (got '{badge}')")
 
     finish_code = t.summary()
     sys.exit(finish_code)

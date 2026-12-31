@@ -15,7 +15,7 @@ Covers:
     Latest cards, on every path and after a reload
   - No stored value → default behaviour unchanged (all Max)
   - Corrupt / invalid stored values → default behaviour unchanged (all Max)
-  - Version badge shows FE 9.5.0
+  - Version badge shows FE 9.6.0
 
 Fixture: three rows for TODAY are inserted into test_solar_data.db
 (identified by fetch_timestamp='test-card-persist-fixture' and removed in a
@@ -243,9 +243,9 @@ def main():
             t.check(all(c["mode"] == "max" for c in state), "no stored value → all cards Max")
 
             # ── Test 9: version badge ──────────────────────────────────
-            print("\n[Test 9] Version badge shows FE 9.5.0")
+            print("\n[Test 9] Version badge shows FE 9.6.0")
             badge = tester.find_element(By.ID, "version-badge").text
-            t.check("FE 9.5.0" in badge, f"version badge shows 'FE 9.5.0' (got '{badge}')")
+            t.check("FE 9.6.0" in badge, f"version badge shows 'FE 9.6.0' (got '{badge}')")
 
     finally:
         remove_fixture_rows()
