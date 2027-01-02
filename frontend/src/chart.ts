@@ -28,7 +28,7 @@ import {
 } from "./shared";
 
 // ------------------------------------------------------------------
-// Chart theme + zoom (v9.7 — #111 dark mode, #113 zoom)
+// Chart theme + zoom (v9.7 — #111 dark mode, #112 zoom)
 // ------------------------------------------------------------------
 function isDarkMode(): boolean {
   return document.body.classList.contains("dark");
@@ -296,7 +296,7 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
     }
 
     const rawMode: SummaryCardMode = summaryCardModeByColumn.get(col) ?? "max";
-    // v9.7 (#112): Min is always available; Latest only when viewing today.
+    // v9.7 (#113): Min is always available; Latest only when viewing today.
     // On non-today dates a stored/shifted "latest" displays as Max.
     const mode: SummaryCardMode = isHistogramView ? "max" : (rawMode === "latest" && !toggleEnabled ? "max" : rawMode);
     const label = meta ? meta.label : col;
@@ -310,7 +310,7 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
     if (isHistogramView) card.title = `Max average of ${label}`;
 
     if (!isHistogramView) {
-      // Per-card mode toggle (design §17, v9.7 #112) — click cycles this card
+      // Per-card mode toggle (design §17, v9.7 #113) — click cycles this card
       // (today: Max→Min→Latest→Max; non-today: Max→Min→Max). Shift+click
       // applies the chosen mode to every card.
       const cycle: SummaryCardMode[] = toggleEnabled ? ["max", "min", "latest"] : ["max", "min"];

@@ -429,6 +429,11 @@ export async function renderHistogramCharts(updateWaiting: (text: string) => voi
 // ------------------------------------------------------------------
 // Destroy all per-column charts
 // ------------------------------------------------------------------
+/** Live histogram chart instances, for theme recolouring on toggle (v9.7 — #111). */
+export function getHistogramChartInstances(): Chart[] {
+  return histogramChartInstances;
+}
+
 export function destroyHistogramCharts(): void {
   for (const chart of histogramChartInstances) {
     chart.destroy();

@@ -4,7 +4,7 @@
 
 """
 Test script to verify the summary cards Max/Min/Latest mode cycle
-(frontend-design.md v9.7, §20 — issues #99, #112).
+(frontend-design.md v9.7, §20 — issues #99, #113).
 
 Covers:
   - Per-card `.card-toggle` present on raw-data views (chart/grid)

@@ -1470,9 +1470,9 @@ Cell tooltips: the High/Low cells carry the §16.2 high/low tooltips (method-awa
 
 ---
 
-## 17. Summary Cards — Max/Min/Latest Mode Cycle (#99, #100, #101, #102, #112)
+## 17. Summary Cards — Max/Min/Latest Mode Cycle (#99, #100, #101, #102, #113)
 
-> **v9.7 (#112):** the two-state Max/Latest toggle described in §17.2–§17.4 is
+> **v9.7 (#113):** the two-state Max/Latest toggle described in §17.2–§17.4 is
 > superseded by the three-mode cycle in **§20** (Min always available, Latest
 > today-only). §17.1 motivation, the bare-label rule (v9.4, #103) and the
 > persistence principles (§17.3) still apply.
@@ -1622,14 +1622,14 @@ text`) so the next open starts from the summary view.
 - Implementation: `body.dark` class toggles dark CSS overrides (header/controls/panels/cards/table) in `style.css`; AG Grid switches between `ag-theme-quartz` and `ag-theme-quartz-dark`; Chart.js axes/grid/legend/tick colors are set from the active theme at render time and updated on toggle.
 - Toggle is always visible in the title row and works in every view.
 
-## 20. Summary card mode cycle (v9.7 — #112)
+## 20. Summary card mode cycle (v9.7 — #113)
 
 - Per-card selector cycles modes: on a today (single-day = today) selection `Max → Min → Latest → Max`; on other dates `Max → Min → Max` (Latest available only for today). `Min` is always available.
 - Clicking cycles the clicked card; Shift+click applies the chosen mode to all cards.
 - Mode is stored per column in `localStorage` (`deye_summary_card_modes`) as `"max" | "min" | "latest"`; legacy values remain valid. A stored `latest` displays as Max on non-today dates.
 - Min shows the minimum value and its timestamp for the column over the selected range (single-pass with Max/Latest).
 
-## 21. Time-series chart zoom (v9.7 — #113)
+## 21. Time-series chart zoom (v9.7 — #112)
 
 - Series (raw-data line) chart supports drag-to-zoom on the X (time) axis: click-drag selects a range, release zooms in.
 - A `Reset zoom` control appears when zoomed and restores the full selected range.
@@ -1644,7 +1644,7 @@ This section tracks changes to the design document itself. Every modification to
 
 | Version | Date | Section Changed | Description |
 |---------|------|----------------|-------------|
-| 9.7 | 2027-01-02 | §2.1, §17, new §19–§21 | Dark mode with persisted title-row toggle (#111); summary card mode cycle Max/Min/Latest with Min always available and Latest today-only (#112); drag-to-zoom + Reset zoom on the time-series chart (#113); `FRONTEND_VERSION` → 9.7.0 |
+| 9.7 | 2027-01-02 | §2.1, §17, new §19–§21 | Dark mode with persisted title-row toggle (#111); summary card mode cycle Max/Min/Latest with Min always available and Latest today-only (#113); drag-to-zoom + Reset zoom on the time-series chart (#112); `FRONTEND_VERSION` → 9.7.0 |
 | 9.6 | 2026-12-31 | §2.1, §18.2, §18.5 | About button placement (#110): moved from the end of the controls row to the **title row's right corner** — `.header-top`'s right side becomes a `.header-top-right` flex group (`.major-view-buttons` + `#about-btn`) with a wider 24 px gap between the view selectors and the About button; behaviour unchanged (always visible/enabled, stateless); `FRONTEND_VERSION` → 9.6.0 |
 | 9.5 | 2026-12-31 | §1.1, §2.1, §4, §5, §8.4, §9.3, new §18 (Change Management → §19) | About dialog (#110): new `ℹ About` button (`#about-btn`, always visible, stateless) in the title-bar controls row opens the `#about-view` modal overlay showing `Copyright © 2026 C Lombard`, the Apache-2.0 licence summary and a `Show/Hide full licence text` toggle revealing the complete `LICENCE.txt` (inlined at build time via the esbuild text loader); dismissed by Close button, Escape or backdrop click; new `src/about.ts` module + `src/types.d.ts`; `FRONTEND_VERSION` → 9.5.0 |
 | 3.0 | 2026-08-26 | §1–§16, new | New Stats view — per-column stat cards (mean, max/min + first occurrence, high/low average daily durations) computed by new backend `GET /api/stats`; new `#stats-btn`, `#high-cutoff-select`, `#low-cutoff-select` controls; day filter now shared with stats view; status bar always shows selected-range day count (`#range-days`); CSS tooltips on all stat cards; new `stats` view mode in setView/URL state |

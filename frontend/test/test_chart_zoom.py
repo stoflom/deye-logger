@@ -4,7 +4,7 @@
 
 """
 Test script to verify drag-to-zoom on the time-series chart
-(frontend-design.md v9.7, §21 — issue #113).
+(frontend-design.md v9.7, §21 — issue #112).
 
 Covers:
   - Zoom toolbar present with hint; Reset zoom button hidden initially

@@ -4,7 +4,7 @@
 
 """
 Test script to verify the summary cards mode persistence
-(frontend-design.md v9.7, §20 — issues #101, #102, #112).
+(frontend-design.md v9.7, §20 — issues #101, #102, #113).
 
 Covers:
   - Mode selection survives a page reload (core acceptance criterion)

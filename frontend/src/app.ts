@@ -73,9 +73,9 @@ import {
   RenderOk,
 } from "./shared";
 
-import { renderRawDataChart, updateSummaryCards, applyChartTheme, resetChartZoom } from "./chart";
+import { renderRawDataChart, updateSummaryCards, applyChartTheme } from "./chart";
 import { initRawDataGrid, updateRawDataGrid, initHistogramGrid, updateHistogramGrid, getHistogramGridApi, buildHistogramGridCols } from "./data-grid";
-import { renderHistogramCharts, histogramMaxAverageValues, fetchHistogramData, histogramResultToRows } from "./histogram-chart";
+import { renderHistogramCharts, histogramMaxAverageValues, fetchHistogramData, histogramResultToRows, getHistogramChartInstances } from "./histogram-chart";
 import { renderStatsView } from "./stats-view";
 import { renderColumnCheckboxes } from "./columns";
 import { wireDateNavigation } from "./navigation";
@@ -706,10 +706,14 @@ function applyTheme(theme: ThemeMode): void {
     el.classList.toggle("ag-theme-quartz-dark", dark);
     el.classList.toggle("ag-theme-quartz", !dark);
   }
-  // Redraw chart so Chart.js picks up dark-mode colors
+  // Redraw charts so Chart.js picks up dark-mode colors
   if (appState.rawDataChartInstance) {
     applyChartTheme(appState.rawDataChartInstance);
     appState.rawDataChartInstance.update("none");
+  }
+  for (const chart of getHistogramChartInstances()) {
+    applyChartTheme(chart);
+    chart.update("none");
   }
 }
 
