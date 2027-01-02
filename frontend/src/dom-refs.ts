@@ -38,6 +38,7 @@ export const chartBtn = getRequiredEl<HTMLButtonElement>("chart-btn", "#chart-bt
 export const histogramToggleBtn = getRequiredEl<HTMLButtonElement>("histogram-btn", "#histogram-btn");
 export const statsBtn = getRequiredEl<HTMLButtonElement>("stats-btn", "#stats-btn");
 export const exportCsvBtn = getRequiredEl<HTMLButtonElement>("export-btn", "#export-btn");
+export const themeToggleBtn = getRequiredEl<HTMLButtonElement>("theme-toggle", "#theme-toggle");
 
 // --- About dialog (v9.5 — #110, design §18) ---
 export const aboutBtn = getRequiredEl<HTMLButtonElement>("about-btn", "#about-btn");

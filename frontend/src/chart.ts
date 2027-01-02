@@ -28,6 +28,167 @@ import {
 } from "./shared";
 
 // ------------------------------------------------------------------
+// Chart theme + zoom (v9.7 — #111 dark mode, #113 zoom)
+// ------------------------------------------------------------------
+function isDarkMode(): boolean {
+  return document.body.classList.contains("dark");
+}
+
+function chartThemeColors(): { tick: string; grid: string; legend: string; tooltipBg: string; tooltipFg: string } {
+  const dark = isDarkMode();
+  return dark
+    ? { tick: "#cbd5e0", grid: "rgba(203,213,224,0.18)", legend: "#e2e8f0", tooltipBg: "#2d3748", tooltipFg: "#f7fafc" }
+    : { tick: "#4a5568", grid: "#e2e8f0", legend: "#1a202c", tooltipBg: "rgba(255,255,255,0.96)", tooltipFg: "#1a202c" };
+}
+
+/** Apply theme colors to an existing chart instance (no data change). */
+export function applyChartTheme(chart: Chart): void {
+  const c = chartThemeColors();
+  const opts: any = chart.options;
+  if (opts.plugins?.legend?.labels) opts.plugins.legend.labels.color = c.legend;
+  if (opts.plugins?.tooltip) {
+    opts.plugins.tooltip.backgroundColor = c.tooltipBg;
+    opts.plugins.tooltip.titleColor = c.tooltipFg;
+    opts.plugins.tooltip.bodyColor = c.tooltipFg;
+  }
+  const scales: any = opts.scales || {};
+  for (const k of Object.keys(scales)) {
+    const sc = scales[k];
+    if (!sc) continue;
+    if (sc.ticks) sc.ticks.color = c.tick;
+    if (sc.title) { sc.title.color = c.legend; }
+    if (sc.grid) {
+      // keep y-left grid a bit stronger than right in light mode; in dark use uniform
+      sc.grid.color = (k === "x" ? c.grid : (isDarkMode() ? c.grid : (sc.position === "left" ? "#e2e8f0" : "rgba(0,0,0,0.08)")));
+    }
+    if (sc.border) sc.border.color = c.grid;
+  }
+}
+
+let chartZoomResetBtn: HTMLButtonElement | null = null;
+let chartZoomHintEl: HTMLElement | null = null;
+let chartDragStartX: number | null = null;
+let chartDragCurrentX: number | null = null;
+let chartIsDragging = false;
+let zoomWindowBound = false;
+
+function getZoomEls(): void {
+  if (!chartZoomResetBtn) chartZoomResetBtn = document.getElementById("chart-zoom-reset") as HTMLButtonElement | null;
+  if (!chartZoomHintEl) chartZoomHintEl = document.getElementById("chart-zoom-hint");
+}
+
+function setZoomUi(zoomed: boolean): void {
+  getZoomEls();
+  if (chartZoomResetBtn) chartZoomResetBtn.style.display = zoomed ? "" : "none";
+  if (chartZoomHintEl) chartZoomHintEl.textContent = zoomed ? "Drag to zoom again · double-click to reset" : "Drag on chart to zoom";
+}
+
+export function resetChartZoom(): void {
+  const chart = appState.rawDataChartInstance;
+  if (!chart) return;
+  const full = (chart as any).__fullExtent as { min: number; max: number } | undefined;
+  if (!full) return;
+  const x: any = (chart.options as any).scales?.x;
+  if (x) { x.min = full.min; x.max = full.max; }
+  (chart as any).__zoomed = false;
+  (chart as any).__dragPx = null;
+  setZoomUi(false);
+  chart.update("none");
+}
+
+function installChartZoom(chart: Chart): void {
+  const canvas = chart.canvas;
+  getZoomEls();
+  if (chartZoomResetBtn) {
+    chartZoomResetBtn.onclick = () => resetChartZoom();
+  }
+  // bind per-canvas handlers once per canvas
+  if (!(canvas as any).__zoomBound) {
+    (canvas as any).__zoomBound = true;
+    const getX = (ev: MouseEvent): number => {
+      const r = canvas.getBoundingClientRect();
+      return ev.clientX - r.left;
+    };
+    canvas.addEventListener("mousedown", (ev: MouseEvent) => {
+      if (ev.button !== 0) return;
+      if (appState.rawDataChartInstance?.canvas !== canvas) return;
+      chartDragStartX = getX(ev);
+      chartDragCurrentX = chartDragStartX;
+      chartIsDragging = true;
+    });
+    canvas.addEventListener("dblclick", () => {
+      if (appState.rawDataChartInstance?.canvas === canvas) resetChartZoom();
+    });
+  }
+
+  // window handlers once globally (operate on current chart instance only)
+  if (zoomWindowBound) return;
+  zoomWindowBound = true;
+  window.addEventListener("mousemove", (ev: MouseEvent) => {
+    if (!chartIsDragging) return;
+    const inst = appState.rawDataChartInstance as any;
+    if (!inst) return;
+    const r = inst.canvas.getBoundingClientRect();
+    chartDragCurrentX = ev.clientX - r.left;
+    inst.__dragPx = { a: chartDragStartX, b: chartDragCurrentX };
+    inst.draw();
+  });
+  window.addEventListener("mouseup", (ev: MouseEvent) => {
+    if (!chartIsDragging) return;
+    chartIsDragging = false;
+    const inst = appState.rawDataChartInstance as any;
+    const start = chartDragStartX;
+    chartDragStartX = null;
+    chartDragCurrentX = null;
+    if (!inst) return;
+    inst.__dragPx = null;
+    if (start == null) { inst.draw(); return; }
+    const r = inst.canvas.getBoundingClientRect();
+    const end = ev.clientX - r.left;
+    const dx = Math.abs(end - start);
+    if (dx < 8) { inst.draw(); return; }
+    const xScale: any = inst.scales?.x;
+    if (!xScale) return;
+    const v1 = xScale.getValueForPixel(Math.min(start, end));
+    const v2 = xScale.getValueForPixel(Math.max(start, end));
+    if (v1 == null || v2 == null || !Number.isFinite(v1) || !Number.isFinite(v2) || v1 === v2) { inst.draw(); return; }
+    const xOpt: any = inst.options.scales.x;
+    xOpt.min = Math.min(v1, v2);
+    xOpt.max = Math.max(v1, v2);
+    inst.__zoomed = true;
+    setZoomUi(true);
+    inst.update("none");
+  });
+}
+
+// Overlay plugin for drag selection
+const zoomOverlayPlugin = {
+  id: "zoomOverlay",
+  afterDatasetsDraw(chart: any) {
+    const sel = chart.__dragPx;
+    if (!sel || sel.a == null || sel.b == null) return;
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return;
+    const left = Math.min(sel.a, sel.b);
+    const right = Math.max(sel.a, sel.b);
+    ctx.save();
+    ctx.fillStyle = isDarkMode() ? "rgba(99,179,237,0.18)" : "rgba(49,130,206,0.15)";
+    ctx.strokeStyle = isDarkMode() ? "#63b3ed" : "#3182ce";
+    ctx.lineWidth = 1;
+    ctx.fillRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top);
+    ctx.strokeRect(left, chartArea.top, right - left, chartArea.bottom - chartArea.top);
+    ctx.restore();
+  }
+};
+// register once globally (safe if called multiple times)
+let _zoomPluginRegistered = false;
+function ensureZoomPlugin(): void {
+  if (_zoomPluginRegistered) return;
+  Chart.register(zoomOverlayPlugin as any);
+  _zoomPluginRegistered = true;
+}
+
+// ------------------------------------------------------------------
 // Summary cards — supports raw data (default) or binned histogram data
 //
 // v9.0 (#99, #100): raw-data cards carry a per-card Max/Latest toggle
@@ -94,10 +255,12 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
       value = rec.value;
       ts = rec.timestamp;
     } else {
-      // Single pass: max (first occurrence) and latest (last sample,
-      // ties broken by the later row — design §17.2)
+      // Single pass: max (first occurrence), min (first occurrence) and latest
+      // (last sample, ties broken by the later row — design §17.2)
       let maxV = -Infinity;
       let maxTs = "";
+      let minV = Infinity;
+      let minTs = "";
       let curV: number | undefined;
       let curTs = "";
       let curT = -Infinity;
@@ -108,6 +271,10 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
           maxV = v;
           maxTs = row.device_timestamp as string;
         }
+        if (v < minV) {
+          minV = v;
+          minTs = row.device_timestamp as string;
+        }
         const tMs = rowTimestampMs(row);
         if (tMs >= curT) {
           curV = v;
@@ -115,12 +282,23 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
           curT = tMs;
         }
       }
-      const mode: SummaryCardMode = toggleEnabled ? (summaryCardModeByColumn.get(col) ?? "max") : "max";
-      value = mode === "latest" ? curV! : maxV;
-      ts = mode === "latest" ? curTs : maxTs;
+      const mode: SummaryCardMode = toggleEnabled ? (summaryCardModeByColumn.get(col) ?? "max") : (summaryCardModeByColumn.get(col) === "min" ? "min" : "max");
+      if (mode === "latest") {
+        value = curV!;
+        ts = curTs;
+      } else if (mode === "min") {
+        value = minV;
+        ts = minTs;
+      } else {
+        value = maxV;
+        ts = maxTs;
+      }
     }
 
-    const mode: SummaryCardMode = isHistogramView || !toggleEnabled ? "max" : summaryCardModeByColumn.get(col) ?? "max";
+    const rawMode: SummaryCardMode = summaryCardModeByColumn.get(col) ?? "max";
+    // v9.7 (#112): Min is always available; Latest only when viewing today.
+    // On non-today dates a stored/shifted "latest" displays as Max.
+    const mode: SummaryCardMode = isHistogramView ? "max" : (rawMode === "latest" && !toggleEnabled ? "max" : rawMode);
     const label = meta ? meta.label : col;
     const unit = extractUnit(meta, col);
     const valueStr = unit ? `${fmtNum(value)} ${unit}` : fmtNum(value);
@@ -132,29 +310,29 @@ export function updateSummaryCards(binnedMaxValues?: Map<string, { value: number
     if (isHistogramView) card.title = `Max average of ${label}`;
 
     if (!isHistogramView) {
-      // Per-card Max/Latest toggle (design §17) — click switches this
-      // card, Shift+click switches every card to the same mode
+      // Per-card mode toggle (design §17, v9.7 #112) — click cycles this card
+      // (today: Max→Min→Latest→Max; non-today: Max→Min→Max). Shift+click
+      // applies the chosen mode to every card.
+      const cycle: SummaryCardMode[] = toggleEnabled ? ["max", "min", "latest"] : ["max", "min"];
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "card-toggle";
-      toggle.textContent = mode === "latest" ? "Latest" : "Max";
+      toggle.textContent = mode === "latest" ? "Latest" : mode === "min" ? "Min" : "Max";
       toggle.dataset.mode = mode;
       toggle.title = toggleEnabled
-        ? "Click to switch this card, Shift+click to switch all cards"
-        : "Switching to Latest is available only when today is selected";
-      toggle.disabled = !toggleEnabled;
-      if (toggleEnabled) {
-        toggle.addEventListener("click", (ev) => {
-          const next: SummaryCardMode = mode === "max" ? "latest" : "max";
-          if (ev.shiftKey) {
-            for (const c of numericCols) summaryCardModeByColumn.set(c, next);
-          } else {
-            summaryCardModeByColumn.set(col, next);
-          }
-          saveSummaryCardModes(Object.fromEntries(summaryCardModeByColumn)); // v9.2 (#101)
-          updateSummaryCards();
-        });
-      }
+        ? "Click to cycle this card (Max/Min/Latest). Shift+click to apply to all cards"
+        : "Click to cycle this card (Max/Min). Shift+click to apply to all cards. Latest is available only when today is selected";
+      toggle.addEventListener("click", (ev) => {
+        const idx = cycle.indexOf(mode);
+        const next: SummaryCardMode = cycle[(idx >= 0 ? idx + 1 : 0) % cycle.length];
+        if (ev.shiftKey) {
+          for (const c of numericCols) summaryCardModeByColumn.set(c, next);
+        } else {
+          summaryCardModeByColumn.set(col, next);
+        }
+        saveSummaryCardModes(Object.fromEntries(summaryCardModeByColumn)); // v9.2 (#101)
+        updateSummaryCards();
+      });
       card.appendChild(toggle);
     }
 
@@ -353,6 +531,7 @@ export function renderRawDataChart(): void {
     };
   });
 
+  ensureZoomPlugin();
   appState.rawDataChartInstance = new Chart(rawDataChartCanvas, {
     type: "line",
     // No category labels: points carry their own x (epoch ms) on the
@@ -386,6 +565,13 @@ export function renderRawDataChart(): void {
       scales,
     },
   });
+  (appState.rawDataChartInstance as any).__fullExtent = { min: extent.min, max: extent.max };
+  (appState.rawDataChartInstance as any).__zoomed = false;
+  applyChartTheme(appState.rawDataChartInstance);
+  installChartZoom(appState.rawDataChartInstance);
+  setZoomUi(false);
+  // ensure stale drag overlay cleared
+  (appState.rawDataChartInstance as any).__dragPx = null;
 
   // Ensure chart renders at correct size after DOM paint
   requestAnimationFrame(() => {

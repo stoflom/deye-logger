@@ -9,7 +9,7 @@
 /// <reference lib="dom" />
 
 // major.minor must agree with the design doc version (frontend-design.md **Status**)
-export const FRONTEND_VERSION = "9.6.0";
+export const FRONTEND_VERSION = "9.7.0";
 
 import { ModuleRegistry } from "ag-grid-community";
 import { CsvExportModule, ColumnAutoSizeModule, TextFilterModule, NumberFilterModule, DateFilterModule } from "ag-grid-community";
@@ -39,6 +39,7 @@ import {
   hideStatsCutoffs,
   updateRangeDays,
   exportCsvBtn,
+  themeToggleBtn,
   versionBadgeEl,
   viewLabelEl,
   rowCountEl,
@@ -65,11 +66,14 @@ import {
   getUrlState,
   fetchWithTimeout,
   saveSelectedColumnNames,
+  getSavedTheme,
+  saveTheme,
+  type ThemeMode,
   ViewMode,
   RenderOk,
 } from "./shared";
 
-import { renderRawDataChart, updateSummaryCards } from "./chart";
+import { renderRawDataChart, updateSummaryCards, applyChartTheme, resetChartZoom } from "./chart";
 import { initRawDataGrid, updateRawDataGrid, initHistogramGrid, updateHistogramGrid, getHistogramGridApi, buildHistogramGridCols } from "./data-grid";
 import { renderHistogramCharts, histogramMaxAverageValues, fetchHistogramData, histogramResultToRows } from "./histogram-chart";
 import { renderStatsView } from "./stats-view";
@@ -688,9 +692,41 @@ wireDateNavigation(() => setView(appState.activeView));
 wireAboutDialog(); // v9.5 — #110: About dialog (design §18) — stateless, independent of setView
 
 // ------------------------------------------------------------------
+// Theme (v9.7 — #111): dark mode toggle, persisted in localStorage.
+// ------------------------------------------------------------------
+function applyTheme(theme: ThemeMode): void {
+  document.body.classList.toggle("dark", theme === "dark");
+  const dark = theme === "dark";
+  themeToggleBtn.textContent = dark ? "☀️ Light" : "🌙 Dark";
+  themeToggleBtn.title = dark ? "Switch to light mode" : "Switch to dark mode";
+  themeToggleBtn.setAttribute("aria-pressed", dark ? "true" : "false");
+  // AG Grid theme follows the body class (design §19/#111)
+  const gridContainers = document.querySelectorAll<HTMLElement>(".ag-theme-quartz, .ag-theme-quartz-dark");
+  for (const el of Array.from(gridContainers)) {
+    el.classList.toggle("ag-theme-quartz-dark", dark);
+    el.classList.toggle("ag-theme-quartz", !dark);
+  }
+  // Redraw chart so Chart.js picks up dark-mode colors
+  if (appState.rawDataChartInstance) {
+    applyChartTheme(appState.rawDataChartInstance);
+    appState.rawDataChartInstance.update("none");
+  }
+}
+
+function initTheme(): void {
+  applyTheme(getSavedTheme());
+  themeToggleBtn.addEventListener("click", () => {
+    const next: ThemeMode = document.body.classList.contains("dark") ? "light" : "dark";
+    saveTheme(next);
+    applyTheme(next);
+  });
+}
+
+// ------------------------------------------------------------------
 // Initialization
 // ------------------------------------------------------------------
 async function init(): Promise<void> {
+  initTheme(); // v9.7 — #111 (before first render so chart/grid pick up theme)
   // Parse URL parameters
   const urlState = getUrlState();
   appState.activeView = urlState.view;

@@ -369,6 +369,19 @@ export async function renderHistogramCharts(updateWaiting: (text: string) => voi
       waitForFrame().then(() => {
         // Test hook: expose the live instance on the canvas for UI tests
         (canvas as unknown as { __chartInstance?: Chart | null }).__chartInstance = null;
+        const dark = document.body.classList.contains("dark");
+        const tickColor = dark ? "#cbd5e0" : "#4a5568";
+        const gridColor = dark ? "rgba(203,213,224,0.18)" : "#e2e8f0";
+        const gridColorY = dark ? "rgba(203,213,224,0.18)" : (dataset.position === "left" ? "#e2e8f0" : "rgba(0,0,0,0.08)");
+        const borderColor = dark ? "rgba(203,213,224,0.25)" : (dataset.position === "left" ? "#94a3b8" : "rgba(0,0,0,0.08)");
+        // apply theme colors to scales
+        (scales as any).x.ticks.color = tickColor;
+        (scales as any).x.grid.color = gridColor;
+        const yk = dataset.yAxisID;
+        (scales as any)[yk].ticks.color = tickColor;
+        (scales as any)[yk].grid.color = gridColorY;
+        (scales as any)[yk].border = { ...(scales as any)[yk].border, color: borderColor };
+        (scales as any)[yk].title = { ...(scales as any)[yk].title, color: dark ? "#e2e8f0" : "#1a202c" };
         return new Chart(canvas, {
           type: "bar",
           data: {
@@ -393,6 +406,9 @@ export async function renderHistogramCharts(updateWaiting: (text: string) => voi
                   title: (items: TooltipItem<'bar'>[]) => `Time: ${items[0].label}`,
                   label: histogramTooltipLabel,
                 },
+                backgroundColor: dark ? "#2d3748" : "rgba(255,255,255,0.96)",
+                titleColor: dark ? "#f7fafc" : "#1a202c",
+                bodyColor: dark ? "#f7fafc" : "#1a202c",
               },
             },
             scales,

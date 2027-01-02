@@ -30,6 +30,8 @@
           <button class="btn-view btn-major" id="histogram-btn" title="Show binned average histogram">📊 Histogram</button>
           <button class="btn-view btn-major" id="stats-btn" title="Show per-column statistics for the selected range">📈 Stats</button>
         </div>
+        <!-- Dark mode toggle (v9.7 — #111): persisted in localStorage -->
+        <button class="btn-view" id="theme-toggle" title="Switch to dark mode" aria-pressed="false">🌙 Dark</button>
         <!-- About dialog trigger — title-row right corner; always visible in every view (v9.5/v9.6, #110) -->
         <button class="btn-view" id="about-btn" title="About — licence and copyright">ℹ About</button>
       </div>
@@ -163,6 +165,10 @@
 
     <!-- Raw data chart view -->
     <div id="raw-data-chart-view" class="content-panel raw-data-chart-view">
+      <div class="chart-toolbar">
+        <button class="btn-view chart-zoom-reset" id="chart-zoom-reset" style="display:none" title="Reset zoom to full range">Reset zoom</button>
+        <span class="chart-zoom-hint" id="chart-zoom-hint">Drag on chart to zoom</span>
+      </div>
       <div class="chart-canvas-wrap">
         <canvas id="chart-canvas"></canvas>
       </div>

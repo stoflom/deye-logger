@@ -72,6 +72,7 @@ export interface StatsResponse {
 const SELECTED_COLUMNS_KEY = "deye_selected_columns";
 const CUSTOM_DEFAULT_KEY = "deye_custom_default_columns";
 const SUMMARY_CARD_MODES_KEY = "deye_summary_card_modes"; // v9.2 (#101)
+const THEME_KEY = "deye_theme"; // v9.7 (#111)
 
 /** Read + JSON-parse a localStorage value, validated by `validate` (null → treat as absent). */
 export function loadJson<T>(key: string, validate: (parsed: unknown) => T | null): T | null {
@@ -148,15 +149,16 @@ export function resetCustomDefaultColumns(): void {
 // ------------------------------------------------------------------
 // Summary-card Max/Latest toggle modes — persistence (v9.2, #101, §17.3)
 // ------------------------------------------------------------------
-export type SummaryCardMode = "max" | "latest";
-/** Per-column card mode: column name → "max" | "latest" (design §17.3) */
+export type SummaryCardMode = "max" | "min" | "latest";
+/** Per-column card mode: column name → "max" | "min" | "latest" (design §17.3, v9.7 #112) */
 export type SummaryCardModes = Record<string, SummaryCardMode>;
 
 function parseSummaryCardModes(parsed: unknown): SummaryCardModes | null {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
   const out: SummaryCardModes = {};
   for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-    if (v === "max" || v === "latest") out[k] = v;
+    // v9.7 (#112): accept legacy "max"/"latest" and new "min"; unknown values ignored (fall back to Max)
+    if (v === "max" || v === "min" || v === "latest") out[k] = v;
   }
   return out; // empty object = all defaults, still valid
 }
@@ -168,6 +170,20 @@ export function getSavedSummaryCardModes(): SummaryCardModes {
 
 export function saveSummaryCardModes(modes: SummaryCardModes): void {
   saveJson(SUMMARY_CARD_MODES_KEY, modes);
+}
+
+// ------------------------------------------------------------------
+// Theme preference (v9.7 — #111). Persisted as "dark" | "light".
+// ------------------------------------------------------------------
+export type ThemeMode = "dark" | "light";
+
+export function getSavedTheme(): ThemeMode {
+  const raw = localStorage.getItem(THEME_KEY);
+  return raw === "dark" ? "dark" : "light";
+}
+
+export function saveTheme(theme: ThemeMode): void {
+  try { localStorage.setItem(THEME_KEY, theme); } catch { /* quota */ }
 }
 
 // ------------------------------------------------------------------
@@ -216,6 +232,7 @@ export const {
   chartBtn,
   histogramToggleBtn,
   exportCsvBtn,
+  themeToggleBtn,
   binSizeSelect,
   dayFilterSelect,
   waitingViewPanel,
