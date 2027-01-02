@@ -22,7 +22,7 @@ Covers:
   - The dialog is stateless: opening/closing does not change the URL or
     the visible content panel (design §18.2, §18.5)
   - Button placement: title-row right corner (.header-top-right, v9.6)
-  - Version badge shows FE 9.7.1
+  - Version badge shows FE 9.7.2
 
 Usage:
   python3 test_about_button.py
@@ -220,7 +220,7 @@ def main():
         # ── Test 10: version badge ──────────────────────────────────
         print("\n[Test 10] Version badge")
         badge = tester.find_element(By.ID, "version-badge").text
-        t.check("FE 9.7.1" in badge, f"version badge shows FE 9.7.1 (got '{badge}')")
+        t.check("FE 9.7.2" in badge, f"version badge shows FE 9.7.2 (got '{badge}')")
 
     finish_code = t.summary()
     sys.exit(finish_code)

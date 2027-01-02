@@ -112,6 +112,45 @@ def main():
         state = load(tester)
         t.check(state["dark"] is False, "invalid stored theme → light mode")
 
+        # ── Test 6: stats-grid + selection pane contrast in dark mode ──
+        print("\n[Test 6] Stats-grid and selection pane readable in dark mode")
+        tester.find_element(By.ID, "theme-toggle").click()
+        tester.wait(1)
+        tester.navigate(f"{BASE_URL}/?view=stats-grid&from=2026-07-27&to=2026-08-02")
+        tester.wait_for_element(By.CSS_SELECTOR, ".stats-grid-table tbody tr", timeout=20)
+        tester.wait(1)
+        styles = tester.execute_script(
+            "const th = document.querySelector('.stats-grid-table thead th');"
+            "const firstTd = document.querySelector('.stats-grid-table tbody td');"
+            "const numTd = document.querySelectorAll('.stats-grid-table tbody td')[2];"
+            "return { thBg: getComputedStyle(th).backgroundColor, thColor: getComputedStyle(th).color,"
+            "  thAlign: getComputedStyle(th).textAlign,"
+            "  tdColor: getComputedStyle(firstTd).color, numColor: getComputedStyle(numTd).color,"
+            "  dark: document.body.classList.contains('dark') };"
+        )
+        t.check(styles["dark"] is True, "dark mode active on stats-grid")
+        t.check(styles["thBg"] == "rgb(26, 32, 44)", f"stats-grid header dark background (got {styles['thBg']})")
+        t.check(styles["thColor"] == "rgb(226, 232, 240)", f"stats-grid header light text (got {styles['thColor']})")
+        t.check(styles["thAlign"] == "left", f"first stats-grid heading left-justified (got {styles['thAlign']})")
+        t.check(styles["tdColor"] == "rgb(226, 232, 240)", f"stats-grid name cell light text (got {styles['tdColor']})")
+        t.check(styles["numColor"] == "rgb(226, 232, 240)", f"stats-grid numeric cell light text (got {styles['numColor']})")
+        tester.screenshot(os.path.join(SCREENSHOT_DIR, "dark-mode-stats-grid.png"))
+        # Open the column selection pane (☰ Select) from the stats-grid view
+        tester.find_element(By.ID, "columns-toggle").click()
+        tester.wait(1)
+        pane = tester.execute_script(
+            "const v = document.getElementById('columns-view');"
+            "const h = document.querySelector('.columns-view-header h2');"
+            "const l = document.querySelector('.columns-view-grid label');"
+            "return { bg: getComputedStyle(v).backgroundColor,"
+            "  hColor: h ? getComputedStyle(h).color : '',"
+            "  lColor: l ? getComputedStyle(l).color : '' };"
+        )
+        t.check(pane["bg"] == "rgb(45, 55, 72)", f"selection pane dark grey background (got {pane['bg']})")
+        t.check(pane["hColor"] == "rgb(226, 232, 240)", f"selection pane heading light text (got {pane['hColor']})")
+        t.check(pane["lColor"] == "rgb(226, 232, 240)", f"selection pane label light text (got {pane['lColor']})")
+        tester.screenshot(os.path.join(SCREENSHOT_DIR, "dark-mode-selection-pane.png"))
+
     return t.summary()
 
 

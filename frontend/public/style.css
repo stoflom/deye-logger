@@ -863,6 +863,12 @@ body {
   color: var(--stat-accent, #2d374e);
 }
 
+/* First heading aligns with the (left-justified) name entries, unlike the
+   right-justified numeric columns. */
+.stats-grid-table th:first-child {
+  text-align: left;
+}
+
 .stats-grid-table tr[tabindex]:focus-visible,
 .stats-grid-table td:focus-visible {
   outline: 2px solid #63b3ed;
@@ -1129,14 +1135,15 @@ body.dark .content-panel { background: transparent; }
 body.dark .chart-canvas-wrap { background: #2d3748; border-color: #4a5568; }
 body.dark .chart-toolbar { color: #cbd5e0; }
 body.dark .chart-zoom-hint { color: #a0aec0; }
-body.dark .columns-panel { background: #2d3748; border-color: #4a5568; color: #e2e8f0; }
-body.dark .columns-panel h3 { color: #e2e8f0; }
-body.dark .col-category { border-color: #4a5568; }
-body.dark .col-category-header { color: #e2e8f0; }
-body.dark .col-category-header:hover { background: #3a4556; }
-body.dark .column-item label { color: #e2e8f0; }
-body.dark .columns-action-btn { background: #4a5568; color: #e2e8f0; border-color: #718096; }
-body.dark .columns-action-btn:hover { background: #63b3ed; color: #1a202c; }
+/* Column selection pane (#columns-view — actual classes; the old
+   .columns-panel/.col-category rules matched nothing) */
+body.dark #columns-view { background: #2d3748; border-top-color: #4a5568; }
+body.dark .columns-view-header h2 { color: #e2e8f0; }
+body.dark .columns-view-actions button { background: #4a5568; color: #e2e8f0; border-color: #718096; }
+body.dark .columns-view-actions button:hover { background: #63b3ed; color: #1a202c; }
+body.dark .columns-view-grid label { color: #e2e8f0; }
+body.dark .columns-view-grid label:hover,
+body.dark .columns-view-grid label:focus-within { background: #3a4556; }
 body.dark .waiting-content,
 body.dark .error-content,
 body.dark .info-content { background: #2d3748; color: #e2e8f0; border-color: #4a5568; }
@@ -1149,10 +1156,14 @@ body.dark .stat-card-meta { color: #a0aec0; }
 body.dark .stat-row-main { color: #e2e8f0; }
 body.dark .stat-row-sub { color: #a0aec0; }
 body.dark .stat-row:hover, body.dark .stat-row:focus { background: #3a4556; }
-body.dark .stats-table-wrap { background: #2d3748; border-color: #4a5568; }
-body.dark .stats-table th { background: #1a202c; color: #e2e8f0; border-color: #4a5568; }
-body.dark .stats-table td { color: #e2e8f0; border-color: #4a5568; }
-body.dark .stats-table tr:hover td { background: #3a4556; }
+/* Stats grid table (.stats-grid-table — actual class; the old .stats-table
+   rules matched nothing, leaving plain td text #2d374e on a dark body) */
+body.dark .stats-grid-table th,
+body.dark .stats-grid-table td { border-bottom-color: #4a5568; }
+body.dark .stats-grid-table th { background: #1a202c; color: #e2e8f0; }
+body.dark .stats-grid-table td { color: #e2e8f0; }
+body.dark .stats-grid-table td.stats-grid-name { color: #e2e8f0; }
+body.dark .stats-grid-table tr:hover td { background: #3a4556; }
 body.dark .about-content { background: #2d3748; color: #e2e8f0; }
 body.dark .about-licence-pre { background: #1a202c; color: #e2e8f0; border-color: #4a5568; }
 body.dark .btn-about-close { background: #4a5568; color: #e2e8f0; }

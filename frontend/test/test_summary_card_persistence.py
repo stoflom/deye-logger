@@ -16,7 +16,7 @@ Covers:
   - Stored 'latest' displays as Max on non-today dates; 'min' always works
   - No stored value → default behaviour unchanged (all Max)
   - Corrupt / invalid stored values → default behaviour unchanged (all Max)
-  - Version badge shows FE 9.7.1
+  - Version badge shows FE 9.7.2
 
 Fixture: three rows for TODAY are inserted into test_solar_data.db
 (identified by fetch_timestamp='test-card-persist-fixture' and removed in a
@@ -265,9 +265,9 @@ def main():
             t.check(all(c["mode"] == "max" for c in state), "no stored value → all cards Max")
 
             # ── Test 9: version badge ──────────────────────────────────
-            print("\n[Test 9] Version badge shows FE 9.7.1")
+            print("\n[Test 9] Version badge shows FE 9.7.2")
             badge = tester.find_element(By.ID, "version-badge").text
-            t.check("FE 9.7.1" in badge, f"version badge shows 'FE 9.7.1' (got '{badge}')")
+            t.check("FE 9.7.2" in badge, f"version badge shows 'FE 9.7.2' (got '{badge}')")
 
     finally:
         remove_fixture_rows()
