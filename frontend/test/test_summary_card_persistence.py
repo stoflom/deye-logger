@@ -3,19 +3,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 """
-Test script to verify the summary cards Max/Latest toggle persistence
-(frontend-design.md v9.2, §17.3 — issue #101).
+Test script to verify the summary cards mode persistence
+(frontend-design.md v9.7, §20 — issues #101, #102, #112).
 
 Covers:
-  - Toggle selection survives a page reload (core acceptance criterion)
-  - Toggle selection survives repeated reloads (browser-restart equivalent —
+  - Mode selection survives a page reload (core acceptance criterion)
+  - Mode selection survives repeated reloads (browser-restart equivalent —
     same profile, localStorage kept)
   - Modes are a standing setting (v9.3, #102): ‹/› and date-picker
     navigation keep them — leaving today and coming back restores the
     Latest cards, on every path and after a reload
+  - Stored 'latest' displays as Max on non-today dates; 'min' always works
   - No stored value → default behaviour unchanged (all Max)
   - Corrupt / invalid stored values → default behaviour unchanged (all Max)
-  - Version badge shows FE 9.6.0
+  - Version badge shows FE 9.7.0
 
 Fixture: three rows for TODAY are inserted into test_solar_data.db
 (identified by fetch_timestamp='test-card-persist-fixture' and removed in a
@@ -117,6 +118,24 @@ def load_today(tester: FirefoxTester, view: str = "chart") -> list[dict]:
     return card_state(tester)
 
 
+def shift_click(tester: FirefoxTester, css: str) -> None:
+    el = tester.find_element(By.CSS_SELECTOR, css)
+    actions = ActionChains(tester.driver)
+    actions.key_down(Keys.SHIFT).click(el).key_up(Keys.SHIFT).perform()
+
+
+def set_all_latest(tester: FirefoxTester) -> list[dict]:
+    """Shift+click card 2 until every card is in Latest mode."""
+    css = "#summary-cards .summary-card:nth-child(2) .card-toggle"
+    for _ in range(4):
+        state = card_state(tester)
+        if state and all(c["mode"] == "latest" for c in state):
+            return state
+        shift_click(tester, css)
+        tester.wait(1)
+    return card_state(tester)
+
+
 def set_storage(tester: FirefoxTester, raw: str | None) -> None:
     """Set (or remove) the persisted card-modes value directly."""
     if raw is None:
@@ -144,42 +163,43 @@ def main():
             t.check(stored is None, f"nothing stored before any interaction (got '{stored}')")
             tester.screenshot(os.path.join(SCREENSHOT_DIR, "cards-persist-default.png"))
 
-            # ── Test 2: click → Latest, survives page reload ───────────
-            print("\n[Test 2] Click inverter card → Latest; survives reload")
+            # ── Test 2: click → Min, survives page reload ──────────────
+            print("\n[Test 2] Click inverter card → Min; survives reload")
             toggles = tester.find_elements(By.CSS_SELECTOR, "#summary-cards .card-toggle")
             toggles[0].click()
             tester.wait(1)
             state = card_state(tester)
             inv = card_mode(state, "Inverter Output")
-            t.check(inv == "latest", f"inverter card switched to Latest (got {inv})")
+            t.check(inv == "min", f"inverter card switched to Min (got {inv})")
             stored = tester.execute_script(f"return localStorage.getItem('{STORAGE_KEY}');") or ""
-            t.check("latest" in stored, f"mode written to localStorage (got '{stored}')")
+            t.check('"min"' in stored, f"mode written to localStorage (got '{stored}')")
 
             state = load_today(tester)
             inv = card_mode(state, "Inverter Output")
-            t.check(inv == "latest", f"inverter card STILL Latest after reload (got {inv})")
+            t.check(inv == "min", f"inverter card STILL Min after reload (got {inv})")
             soc = card_mode(state, "SOC")
             t.check(soc == "max", f"SOC card untouched, still Max (got {soc})")
             tester.screenshot(os.path.join(SCREENSHOT_DIR, "cards-persist-reload.png"))
 
-            # ── Test 3: survives a second reload (restart equivalent) ──
-            print("\n[Test 3] Second reload keeps the stored mode")
+            # ── Test 3: second click → Latest, survives second reload ───
+            print("\n[Test 3] Second click → Latest; survives second reload")
+            state = load_today(tester)
+            tester.find_element(By.CSS_SELECTOR, "#summary-cards .summary-card:nth-child(1) .card-toggle").click()
+            tester.wait(1)
+            state = card_state(tester)
+            t.check(card_mode(state, "Inverter Output") == "latest", "inverter switched to Latest")
             state = load_today(tester)
             inv = card_mode(state, "Inverter Output")
             t.check(inv == "latest", f"inverter card still Latest after 2nd reload (got {inv})")
 
             # ── Test 4: ‹/› navigation keeps the modes (v9.3, #102) ─────
             print("\n[Test 4] All cards Latest; ‹ then › back to today keeps them")
-            # Shift+click any card currently in Max mode → all cards Latest
-            el = tester.find_element(By.CSS_SELECTOR, "#summary-cards .summary-card:nth-child(2) .card-toggle")
-            actions = ActionChains(tester.driver)
-            actions.key_down(Keys.SHIFT).click(el).key_up(Keys.SHIFT).perform()
-            tester.wait(1)
-            state = card_state(tester)
+            # Shift+click until all cards are in Latest mode
+            state = set_all_latest(tester)
             t.check(all(c["mode"] == "latest" for c in state),
                     f"all cards Latest after Shift+click (got {[c['mode'] for c in state]})")
 
-            # ‹ (previous day — 2026-10-04 has no data, cards hidden)
+            # ‹ (previous day — no data for today-1, cards hidden)
             tester.find_element(By.ID, "prev-day").click()
             tester.wait(2)
             stored = tester.execute_script(f"return localStorage.getItem('{STORAGE_KEY}');") or ""
@@ -207,8 +227,10 @@ def main():
             )
             tester.wait(2)
             state = card_state(tester)
-            t.check(all(c["disabled"] is True for c in state), "toggles disabled on past day")
-            t.check(all(not c["label"].startswith(("Max", "Latest")) for c in state),
+            t.check(all(c["disabled"] is False for c in state), "toggles enabled on past day (Min available)")
+            t.check(all(c["mode"] == "max" for c in state),
+                    f"stored 'latest' displays Max on past day (got {[c['mode'] for c in state]})")
+            t.check(all(not c["label"].startswith(("Max", "Min", "Latest")) for c in state),
                     "labels are bare column names (no mode prefix) on past day")
 
             tester.find_element(By.ID, "today-btn").click()
@@ -229,12 +251,12 @@ def main():
             t.check(len(state) >= 2, f"cards still render with corrupt storage (got {len(state)})")
             t.check(all(c["mode"] == "max" for c in state), "corrupt value → all cards Max")
 
-            # ── Test 7: invalid mode values → ignored ──────────────────
+            # ── Test 7: invalid mode values → ignored; min honoured ────
             print("\n[Test 7] Invalid mode values in stored object → ignored")
-            set_storage(tester, '{"current_power": "bogus", "battery_soc": "latest"}')
+            set_storage(tester, '{"current_power": "bogus", "battery_soc": "min"}')
             state = load_today(tester)
             t.check(card_mode(state, "Inverter Output") == "max", "invalid 'bogus' value → Max")
-            t.check(card_mode(state, "SOC") == "latest", "valid 'latest' value for SOC honoured")
+            t.check(card_mode(state, "SOC") == "min", "valid 'min' value for SOC honoured")
 
             # ── Test 8: explicit remove → default (acceptance criterion) ─
             print("\n[Test 8] No stored value (removed) → default behaviour unchanged")
@@ -243,9 +265,9 @@ def main():
             t.check(all(c["mode"] == "max" for c in state), "no stored value → all cards Max")
 
             # ── Test 9: version badge ──────────────────────────────────
-            print("\n[Test 9] Version badge shows FE 9.6.0")
+            print("\n[Test 9] Version badge shows FE 9.7.0")
             badge = tester.find_element(By.ID, "version-badge").text
-            t.check("FE 9.6.0" in badge, f"version badge shows 'FE 9.6.0' (got '{badge}')")
+            t.check("FE 9.7.0" in badge, f"version badge shows 'FE 9.7.0' (got '{badge}')")
 
     finally:
         remove_fixture_rows()
