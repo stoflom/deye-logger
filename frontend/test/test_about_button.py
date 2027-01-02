@@ -22,7 +22,7 @@ Covers:
   - The dialog is stateless: opening/closing does not change the URL or
     the visible content panel (design §18.2, §18.5)
   - Button placement: title-row right corner (.header-top-right, v9.6)
-  - Version badge shows FE 9.7.2
+  - Version badge shows FE 9.7.3
 
 Usage:
   python3 test_about_button.py
@@ -220,7 +220,40 @@ def main():
         # ── Test 10: version badge ──────────────────────────────────
         print("\n[Test 10] Version badge")
         badge = tester.find_element(By.ID, "version-badge").text
-        t.check("FE 9.7.2" in badge, f"version badge shows FE 9.7.2 (got '{badge}')")
+        t.check("FE 9.7.3" in badge, f"version badge shows FE 9.7.3 (got '{badge}')")
+
+        # Test 11: dark-theme contrast (v9.7.3, #111 follow-up)
+        print("Dark theme: About dialog text contrast")
+        tester.find_element(By.ID, "theme-toggle").click()
+        tester.wait(1)
+        tester.find_element(By.ID, "about-btn").click()
+        tester.find_element(By.ID, "about-licence-btn").click()
+        tester.wait(1)
+        dark = tester.driver.execute_script(
+            "const cs = (sel) => getComputedStyle(document.querySelector(sel));"
+            "return {"
+            "  panelBg: cs('.about-content').backgroundColor,"
+            "  h2: cs('.about-content h2').color,"
+            "  copyright: cs('.about-copyright').color,"
+            "  summary: cs('.about-licence-summary').color,"
+            "  btnBg: cs('.about-actions button').backgroundColor,"
+            "  btnColor: cs('.about-actions button').color,"
+            "  preBg: cs('#about-licence-text').backgroundColor,"
+            "  preColor: cs('#about-licence-text').color,"
+            "  dark: document.body.classList.contains('dark') };"
+        )
+        t.check(dark["dark"] is True, "dark mode active for About contrast check")
+        t.check(dark["panelBg"] == "rgb(45, 55, 72)", f"dark About panel background (got {dark['panelBg']})")
+        t.check(dark["h2"] == "rgb(247, 250, 252)", f"dark About heading light text (got {dark['h2']})")
+        t.check(dark["copyright"] == "rgb(247, 250, 252)", f"dark About copyright light text (got {dark['copyright']})")
+        t.check(dark["summary"] == "rgb(203, 213, 224)", f"dark About summary light text (got {dark['summary']})")
+        t.check(dark["btnBg"] == "rgb(74, 85, 104)", f"dark About button grey background (got {dark['btnBg']})")
+        t.check(dark["btnColor"] == "rgb(247, 250, 252)", f"dark About button light text (got {dark['btnColor']})")
+        t.check(dark["preBg"] == "rgb(26, 32, 44)", f"dark licence text dark background (got {dark['preBg']})")
+        t.check(dark["preColor"] == "rgb(226, 232, 240)", f"dark licence text light text (got {dark['preColor']})")
+        tester.screenshot(os.path.join(SCREENSHOT_DIR, "about-dark-mode.png"))
+        tester.find_element(By.ID, "about-close-btn").click()
+        tester.find_element(By.ID, "theme-toggle").click()  # restore light mode
 
     finish_code = t.summary()
     sys.exit(finish_code)

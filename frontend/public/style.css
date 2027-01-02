@@ -1164,10 +1164,16 @@ body.dark .stats-grid-table th { background: #1a202c; color: #e2e8f0; }
 body.dark .stats-grid-table td { color: #e2e8f0; }
 body.dark .stats-grid-table td.stats-grid-name { color: #e2e8f0; }
 body.dark .stats-grid-table tr:hover td { background: #3a4556; }
+/* About dialog — actual classes/ids (the old .about-licence-pre /
+   .btn-about-close rules matched nothing, leaving #2d3748/#4a5568 text
+   on the dark #2d3748 panel) */
 body.dark .about-content { background: #2d3748; color: #e2e8f0; }
-body.dark .about-licence-pre { background: #1a202c; color: #e2e8f0; border-color: #4a5568; }
-body.dark .btn-about-close { background: #4a5568; color: #e2e8f0; }
-body.dark .btn-about-close:hover { background: #718096; }
+body.dark .about-content h2 { color: #f7fafc; }
+body.dark .about-copyright { color: #f7fafc; }
+body.dark .about-licence-summary { color: #cbd5e0; }
+body.dark .about-actions button { background: #4a5568; color: #f7fafc; border-color: #718096; }
+body.dark .about-actions button:hover { background: #63b3ed; color: #1a202c; }
+body.dark #about-licence-text { background: #1a202c; color: #e2e8f0; border-color: #4a5568; }
 /* AG Grid dark: use quartz-dark variables on the container */
 body.dark .ag-theme-quartz-dark {
   --ag-background-color: #2d3748;
