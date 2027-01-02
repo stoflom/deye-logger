@@ -1079,6 +1079,10 @@ body.dark {
   background: #1a202c;
   color: #e2e8f0;
 }
+body.dark .status-bar {
+  background: #2d3748;
+  border-bottom-color: #4a5568;
+}
 body.dark .header {
   background: linear-gradient(135deg, #171923 0%, #1a2740 100%);
   box-shadow: 0 2px 8px rgba(0,0,0,0.4);

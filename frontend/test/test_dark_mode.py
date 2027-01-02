@@ -48,6 +48,7 @@ def theme_state(tester: FirefoxTester) -> dict:
         "  pressed: b ? b.getAttribute('aria-pressed') : null,"
         "  stored: localStorage.getItem('deye_theme'),"
         "  parent: b ? b.parentElement.className : '',"
+        "  statusBg: getComputedStyle(document.querySelector('.status-bar')).backgroundColor,"
         "};"
     )
 
@@ -68,6 +69,7 @@ def main():
         state = load(tester)
         t.check(state["dark"] is False, "starts in light mode")
         t.check(state["bg"] == "rgb(240, 244, 248)", f"light body background (got {state['bg']})")
+        t.check(state["statusBg"] == "rgb(237, 242, 247)", f"light status-bar background (got {state['statusBg']})")
         t.check("header-top-right" in state["parent"], f"toggle in title-row right group (got '{state['parent']}')")
         t.check("Dark" in state["label"], f"toggle invites switching to Dark (got '{state['label']}')")
         t.check(state["pressed"] == "false", f"aria-pressed=false in light mode (got {state['pressed']})")
@@ -80,6 +82,7 @@ def main():
         state = theme_state(tester)
         t.check(state["dark"] is True, "body.dark applied")
         t.check(state["bg"] == "rgb(26, 32, 44)", f"dark body background (got {state['bg']})")
+        t.check(state["statusBg"] == "rgb(45, 55, 72)", f"dark status-bar background is grey (got {state['statusBg']})")
         t.check("Light" in state["label"], f"toggle invites switching to Light (got '{state['label']}')")
         t.check(state["pressed"] == "true", f"aria-pressed=true in dark mode (got {state['pressed']})")
         t.check(state["stored"] == "dark", f"'dark' persisted in localStorage (got {state['stored']})")

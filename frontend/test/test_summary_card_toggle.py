@@ -15,7 +15,7 @@ Covers:
   - Histogram view: no toggle rendered; card title tooltip says
     "Max average of {label}" (v9.4 — #103)
   - v9.4 (#103): headings are bare column labels — no mode prefix
-  - Version badge shows FE 9.7.0
+  - Version badge shows FE 9.7.1
 
 Fixture: three rows for TODAY are inserted into test_solar_data.db
 (identified by fetch_timestamp='test-toggle-fixture' and removed in a
@@ -294,9 +294,9 @@ def main():
                     t.check(first["value"] == "42 W", f"grid inverter Min '42 W' (got '{first['value']}')")
 
             # ── Test 8: version badge ─────────────────────────────────
-            print("\n[Test 8] Version badge shows FE 9.7.0")
+            print("\n[Test 8] Version badge shows FE 9.7.1")
             badge = tester.find_element(By.ID, "version-badge").text
-            t.check("FE 9.7.0" in badge, f"version badge shows 'FE 9.7.0' (got '{badge}')")
+            t.check("FE 9.7.1" in badge, f"version badge shows 'FE 9.7.1' (got '{badge}')")
 
     finally:
         remove_fixture_rows()
